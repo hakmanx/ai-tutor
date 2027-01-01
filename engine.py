@@ -1,0 +1,181 @@
+"""One fixed DEMO role and resource per installation. No network adapters."""
+import hashlib
+import json
+import re
+import secrets
+import sqlite3
+import time
+import uuid
+from contextlib import closing
+from datetime import datetime, timezone
+from pathlib import Path
+
+import domain
+
+BASE = Path(__file__).resolve().parent
+META = json.loads((BASE / "module.json").read_text(encoding="utf-8"))
+MODULE = META["module"]
+ROUTE = f"/api/v1/{MODULE}/demo"
+MODES = {
+    "mock": "Имитатор работает",
+    "offline": "OpenAI недоступен. Доступен локальный результат.",
+    "budget": "Лимит расходов исчерпан. Только локальные операции.",
+    "invalid": "Неверный формат после повтора. Ответ отброшен.",
+    "unknown": "Неизвестный источник после повтора. Ответ отброшен.",
+}
+
+
+def utc():
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+class Problem(Exception):
+    def __init__(self, status, code, message):
+        super().__init__(message)
+        self.status, self.code = status, code
+
+
+def suggestion(view, mode):
+    """Deterministic mock. An allowed template and references, never instructions."""
+    allowed = view["evidence"]
+    result = dict(mode=mode, label=MODES[mode], attempts=0,
+                  adapter="mock-v1", schema=1, tools=[], cost=0, tokens=0)
+    if mode in {"offline", "budget"}:
+        return result
+    for attempt in (1, 2):
+        result["attempts"] = attempt
+        raw = json.dumps({"template": "verify", "evidence_ids": allowed[:1]})
+        if mode == "invalid":
+            raw = "{"
+        elif mode == "unknown":
+            raw = '{"template":"verify","evidence_ids":["not-in-this-case"]}'
+        try:
+            proposal = json.loads(raw)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(proposal, dict) or set(proposal) != {"template", "evidence_ids"}:
+            continue
+        refs = proposal["evidence_ids"]
+        if (proposal["template"] == "verify" and isinstance(refs, list)
+                and len(refs) == 1 and isinstance(refs[0], str) and refs[0] in allowed):
+            result.update(note=META["intro"], evidence_ids=refs)
+            break
+    return result
+
+
+class Store:
+    def __init__(self, file):
+        self.file = file
+        self.sessions = {}
+        with closing(sqlite3.connect(file)) as db, db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS record (
+                    scope TEXT PRIMARY KEY, id TEXT, rev INTEGER,
+                    body TEXT, mode TEXT, created TEXT, updated TEXT);
+                CREATE TABLE IF NOT EXISTS ledger (
+                    actor TEXT, key TEXT, digest TEXT, response TEXT,
+                    PRIMARY KEY(actor,key));
+                CREATE TABLE IF NOT EXISTS audit (
+                    seq INTEGER PRIMARY KEY, at TEXT, actor TEXT, action TEXT,
+                    object TEXT, outcome TEXT, rule TEXT, trace_id TEXT);
+            """)
+            if db.execute("SELECT 1 FROM record WHERE scope<>?", (MODULE,)).fetchone():
+                raise RuntimeError("Неверная область базы DEMO")
+            now = utc()
+            db.execute("INSERT OR IGNORE INTO record VALUES (?,?,1,?,?,?,?)",
+                       (MODULE, str(uuid.uuid4()), json.dumps(domain.initial()), "mock", now, now))
+
+    def issue(self):
+        now = time.monotonic()
+        self.sessions = {k: v for k, v in self.sessions.items() if v > now}
+        if len(self.sessions) >= 128:
+            raise Problem(429, "sessions", "Лимит сеансов. Повторите позднее.")
+        sid = secrets.token_urlsafe(32)
+        self.sessions[sid] = now + 3600
+        return sid
+
+    def audit(self, db, trace, action, result, actor=None):
+        db.execute("INSERT INTO audit VALUES(NULL,?,?,?,?,?,?,?)",
+                   (utc(), actor or META["role"], action, MODULE + "/demo", result,
+                    META["rule"], trace))
+
+    def dispatch(self, method, path, headers, body, trace):
+        sid = headers.get("X-Session", "")
+        ok = self.sessions.get(sid, 0) > time.monotonic()
+        with closing(sqlite3.connect(self.file, timeout=4)) as db:
+            db.row_factory = sqlite3.Row
+            try:
+                if method == "POST" and path == "/api/v1/session":
+                    if body != {}:
+                        raise Problem(403, "fixed_role", "Назначение роли запрещено.")
+                    return {"session": self.issue(), "resource": ROUTE}
+                if not ok:
+                    raise Problem(401, "session", "Сеанс истёк. Обновите страницу.")
+                if method == "POST" and path == "/api/v1/revoke" and body == {}:
+                    del self.sessions[sid]
+                    with db:
+                        self.audit(db, trace, "revoke", "ok")
+                    return {"revoked": True}
+                if path != ROUTE:
+                    raise Problem(404, "hidden", "Объект недоступен. Проверьте права.")
+                if method == "GET":
+                    db.execute("BEGIN")
+                    return self.snapshot(db)
+                with db:
+                    db.execute("BEGIN IMMEDIATE")
+                    return self.change(db, body, headers, trace)
+            except Problem as error:
+                with db:
+                    self.audit(db, trace, "denied", error.code,
+                               META["role"] if ok else "Без сеанса")
+                raise
+
+    def snapshot(self, db):
+        row = db.execute("SELECT * FROM record WHERE scope=?", (MODULE,)).fetchone()
+        view = domain.view(json.loads(row["body"]))
+        audit = [dict(x) for x in db.execute("SELECT * FROM audit ORDER BY seq DESC LIMIT 25")]
+        return dict(id=row["id"], rev=row["rev"], updated=row["updated"],
+                    created=row["created"], meta=META, view=view, audit=audit,
+                    ai=suggestion(view, row["mode"]), trace_id=audit[0]["trace_id"] if audit else None)
+
+    def change(self, db, body, headers, trace):
+        if not isinstance(body, dict) or set(body) != {"action"}:
+            raise Problem(422, "fields", "Ожидается только поле action.")
+        action = body["action"]
+        if not isinstance(action, str) or not re.fullmatch("[a-z][a-z0-9_]{0,39}", action):
+            raise Problem(422, "action", "Выберите доступное действие.")
+        key = headers.get("Idempotency-Key", "")
+        if not re.fullmatch("[A-Za-z0-9_-]{8,80}", key):
+            raise Problem(422, "key", "Нужен корректный ключ операции.")
+        expected = headers.get("If-Match", "")
+        digest = hashlib.sha256(json.dumps([MODULE, action, expected]).encode()).hexdigest()
+        actor = MODULE + ":demo:" + META["role"]
+        replay = db.execute("SELECT * FROM ledger WHERE actor=? AND key=?", (actor, key)).fetchone()
+        if replay:
+            if replay["digest"] != digest:
+                raise Problem(409, "conflict", "Этот ключ занят другой операцией.")
+            return json.loads(replay["response"])
+        row = db.execute("SELECT * FROM record WHERE scope=?", (MODULE,)).fetchone()
+        if expected != f'"{row["rev"]}"':
+            raise Problem(409, "stale", "Данные изменились. Обновите экран и сравните.")
+        state, mode = json.loads(row["body"]), row["mode"]
+        if action == "reset":
+            state, mode = domain.initial(), "mock"
+        elif action.startswith("ai_") and action[3:] in MODES:
+            mode = action[3:]
+        else:
+            if action not in [item[0] for item in domain.view(state)["actions"]]:
+                raise Problem(422, "step", "Этот шаг сейчас недоступен.")
+            try:
+                domain.apply(state, action)
+            except ValueError:
+                raise Problem(422, "step", "Проверьте последовательность действий.") from None
+        db.execute("UPDATE record SET body=?, rev=rev+1, mode=?, updated=? WHERE scope=?",
+                   (json.dumps(state, allow_nan=False), mode, utc(), MODULE))
+        # Never log submitted answers, untrusted text, session values or prompts.
+        opname = "attempt" if action.startswith("answer_") else action
+        self.audit(db, trace, opname, "ok")
+        response = self.snapshot(db)
+        db.execute("INSERT INTO ledger VALUES(?,?,?,?)",
+                   (actor, key, digest, json.dumps(response, ensure_ascii=False)))
+        return response
