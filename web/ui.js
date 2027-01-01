@@ -1,0 +1,196 @@
+"use strict";
+const $ = id => document.getElementById(id);
+let session, resource, current, busy = false, report, lastSync;
+const operations = {
+  start:"Начало сценария", reset:"Начать заново", denied:"Отказ в доступе или действии",
+  ai_offline:"Отключить имитатор", ai_mock:"Включить имитатор", ai_invalid:"Неверный формат",
+  ai_unknown:"Неизвестный источник", ai_budget:"Лимит расходов", attempt:"Ответ на задание",
+  hint:"Подсказка", pause:"Перерыв", resume:"Продолжить", diagram:"Другое объяснение",
+  finish:"Завершить занятие", help:"Позвать взрослого", original:"Просмотр оригинала",
+  repeat:"Повтор расчёта", ocr_fault:"Сбой распознавания", confirm_minus:"Сверка знака",
+  request:"Запрос данных", accept:"Принять замечание", reject:"Отклонить замечание",
+  ack:"Принять в работу", gap:"Пропуск замера", start_gap:"Серия с пропуском",
+  offline:"Отключение связи", restore:"Возврат связи", smoke:"Сигнал дыма",
+  motion:"Движение через 8 секунд", late_motion:"Позднее движение", duplicate:"Повтор сигнала",
+  normal:"Нормализация", verify:"Проверка владельца", close:"Закрытие", details:"События",
+  false_alarm:"Отметка ложной тревоги", wait:"Пропуск времени", receipt:"Квитанция",
+  error:"Ошибка доставки", unknown:"Нет ответа о доставке", revoke:"Отзыв сеанса",
+  next:"Следующий шаг", back:"Возврат к карточке"
+};
+function lessonDrawing(view) {
+  const match = /В полоске (\d+) равных клеток, закрашено (\d+)/.exec(view.summary);
+  const strip = $("strip");
+  strip.hidden = !match;
+  $("picture").hidden = Boolean(match);
+  if (!match) return;
+  const [total, filled] = match.slice(1).map(Number);
+  strip.replaceChildren(...Array.from({length:total}, (_, i) => {
+    const cell = document.createElement("span");
+    if (i < filled) cell.className = "shaded";
+    return cell;
+  }));
+}
+function node(tag, value) {
+  const item = document.createElement(tag);
+  item.textContent = value;
+  return item;
+}
+function pairs(id, items, label, value) {
+  $(id).replaceChildren(...items.map(([a, b]) => {
+    const row = document.createElement("div");
+    row.append(node(label, a), node(value, b));
+    return row;
+  }));
+}
+function date(iso) {
+  return new Date(iso).toLocaleString("ru-RU", {timeZoneName:"short"});
+}
+function tab(id) {
+  for (const button of document.querySelectorAll("[data-tab]")) {
+    const active = button.dataset.tab === id;
+    button.setAttribute("aria-pressed", active);
+    $(button.dataset.tab).hidden = !active;
+  }
+}
+function draw(data) {
+  current = data;
+  const {meta, view, ai, audit} = data;
+  document.title = meta.title + " · DEMO";
+  document.body.dataset.module = meta.module;
+  for (const [id, value] of Object.entries({
+      title: meta.title, role: meta.role, section: meta.section + "  /  " + meta.rule,
+      heading: view.heading, summary: view.summary, status: ai.label, note: ai.note || "",
+      build:"Сборка " + meta.build, updated:"Изменено " + date(data.updated)
+  })) $(id).textContent = value;
+  lessonDrawing(view);
+  $("ai").value = ai.mode;
+  $("status").classList.toggle("fault", ai.mode !== "mock");
+  pairs("stats", view.stats, "span", "strong");
+  pairs("facts", view.facts, "dt", "dd");
+  $("evidence").replaceChildren(...view.evidence.map(id => node("span",id)));
+  $("actions").replaceChildren(...view.actions.map(([action, label], index) => {
+    const button = node("button", label);
+    button.dataset.action = action;
+    if (action.startsWith("answer_")) button.className = "answer";
+    else if (!index) button.className = "primary";
+    button.onclick = () => change(action);
+    return button;
+  }));
+  $("events").replaceChildren(...audit.map(row => {
+    const event = document.createElement("article");
+    event.append(node("strong", (operations[row.action] || row.action) + " · " + (row.outcome === "ok" ? "Выполнено" : row.outcome)),
+      node("p",date(row.at) + " · " + row.actor + " · " + row.object),
+      node("small", row.rule + " · " + row.action + " · " + row.trace_id));
+    return event;
+  }));
+  if (!audit.length) $("events").append(node("p", "Записей пока нет."));
+  const queue = view.stats.find(([label]) => label === "В очереди");
+  report = {
+    demo:true, module:meta.module, build:meta.build, revision:data.rev,
+    adapter:ai.adapter, mode:ai.mode, mockAttempts:ai.attempts, apiCost:0,
+    service:"local", queue:queue ? queue[1] : null, checkedAt:lastSync
+  };
+  pairs("technical", [
+    ["Сборка",meta.build],["Обмен с локальной службой",date(lastSync)],
+    ["База и API","Соединение установлено. Версия состояния " + data.rev],
+    ["Очередь имитатора", report.queue ?? "В этом сценарии отдельной очереди нет"],
+    ["Внешние каналы","Отключены. Фактическая доставка не проверялась."],
+    ["Имитатор OpenAI",ai.label + " Попыток имитации — " + ai.attempts],
+    ["Затраты API","0 токенов · 0 $"],["Правило",meta.rule]
+  ], "dt", "dd");
+  $("workspace").hidden = false;
+}
+async function request(path, body, extra={}) {
+  const headers = {...extra};
+  if (session) headers["X-Session"] = session;
+  const options = {headers, cache:"no-store", signal:AbortSignal.timeout(6000)};
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    options.method = "POST";
+    options.body = JSON.stringify(body);
+  }
+  const response = await fetch(path, options);
+  const result = await response.json();
+  if (!response.ok) {
+    const error = new Error(result.message_ru);
+    error.status = response.status;
+    throw error;
+  }
+  lastSync = new Date().toISOString();
+  return result;
+}
+function clearSession() {
+  current = report = session = resource = lastSync = null;
+  $("workspace").remove();
+  document.querySelector("nav").remove();
+  $("role").textContent = "";
+}
+async function perform(fn) {
+  if (busy) return;
+  busy = true;
+  $("warning").hidden = true;
+  $("waiting").hidden = false;
+  document.querySelectorAll("button,select").forEach(el => el.disabled = true);
+  try { await fn(); }
+  catch (error) {
+    if (current) $("ai").value = current.ai.mode;
+    $("error").textContent = error.status ? error.message :
+      "Нет связи. Показаны последние данные. Восстановите соединение и сверьте журнал.";
+    $("warning").hidden = false;
+    if (error.status === 401) clearSession();
+    else $("health").textContent = "Обновление не подтверждено";
+  }
+  finally {
+    $("waiting").hidden = true;
+    document.querySelectorAll("button,select").forEach(el => el.disabled = false);
+    busy = false;
+  }
+}
+async function load() {
+  if (!session) ({session,resource} = await request("/api/v1/session", {}));
+  draw(await request(resource));
+  $("health").textContent = "Локальная обработка";
+}
+function change(action) {
+  perform(async () => {
+    const data = await request(resource, {action},
+      {"If-Match":'"'+current.rev+'"', "Idempotency-Key":crypto.randomUUID()});
+    draw(data);
+    if (!action.startsWith("ai_")) $("heading").focus({preventScroll:false});
+  });
+}
+$("ai").onchange = e => change("ai_" + e.target.value);
+$("reset").onclick = () => {
+  if (confirm("Начать новый сценарий? Текущий результат будет сброшен. Журнал сохранится.")) change("reset");
+};
+$("refresh").onclick = () => location.reload();
+document.querySelectorAll("[data-tab]").forEach(button => button.onclick = () => {
+  tab(button.dataset.tab);
+  perform(load);
+});
+$("download").onclick = () => {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(report,null,2)], {type:"application/json"}));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = report.module + "-demo.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+$("foreign").onclick = () => perform(async () => {
+  $("result").textContent = "";
+  try {
+    await request(resource.replace(/demo$/, "other"));
+    $("result").textContent = "Ошибка изоляции. Остановите стенд.";
+  } catch (error) {
+    if (error.status !== 404) throw error;
+    $("result").textContent = "Доступ отклонён (404). Чужие данные скрыты.";
+    await load();
+  }
+});
+$("revoke").onclick = () => perform(async () => {
+  await request("/api/v1/revoke", {});
+  clearSession();
+  $("error").textContent = "Доступ отозван. Для нового сеанса обновите страницу.";
+  $("warning").hidden = false;
+});
+perform(load);
