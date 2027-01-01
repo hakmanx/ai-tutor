@@ -1,6 +1,35 @@
 "use strict";
 const $ = id => document.getElementById(id);
 let session, resource, current, busy = false, report, lastSync;
+const operations = {
+  start:"Начало сценария", reset:"Начать заново", denied:"Отказ в доступе или действии",
+  ai_offline:"Отключить имитатор", ai_mock:"Включить имитатор", ai_invalid:"Неверный формат",
+  ai_unknown:"Неизвестный источник", ai_budget:"Лимит расходов", attempt:"Ответ на задание",
+  hint:"Подсказка", pause:"Перерыв", resume:"Продолжить", diagram:"Другое объяснение",
+  finish:"Завершить занятие", help:"Позвать взрослого", original:"Просмотр оригинала",
+  repeat:"Повтор расчёта", ocr_fault:"Сбой распознавания", confirm_minus:"Сверка знака",
+  request:"Запрос данных", accept:"Принять замечание", reject:"Отклонить замечание",
+  ack:"Принять в работу", gap:"Пропуск замера", start_gap:"Серия с пропуском",
+  offline:"Отключение связи", restore:"Возврат связи", smoke:"Сигнал дыма",
+  motion:"Движение через 8 секунд", late_motion:"Позднее движение", duplicate:"Повтор сигнала",
+  normal:"Нормализация", verify:"Проверка владельца", close:"Закрытие", details:"События",
+  false_alarm:"Отметка ложной тревоги", wait:"Пропуск времени", receipt:"Квитанция",
+  error:"Ошибка доставки", unknown:"Нет ответа о доставке", revoke:"Отзыв сеанса",
+  next:"Следующий шаг", back:"Возврат к карточке"
+};
+function lessonDrawing(view) {
+  const match = /В полоске (\d+) равных клеток, закрашено (\d+)/.exec(view.summary);
+  const strip = $("strip");
+  strip.hidden = !match;
+  $("picture").hidden = Boolean(match);
+  if (!match) return;
+  const [total, filled] = match.slice(1).map(Number);
+  strip.replaceChildren(...Array.from({length:total}, (_, i) => {
+    const cell = document.createElement("span");
+    if (i < filled) cell.className = "shaded";
+    return cell;
+  }));
+}
 function node(tag, value) {
   const item = document.createElement(tag);
   item.textContent = value;
@@ -33,6 +62,7 @@ function draw(data) {
       heading: view.heading, summary: view.summary, status: ai.label, note: ai.note || "",
       build:"Сборка " + meta.build, updated:"Изменено " + date(data.updated)
   })) $(id).textContent = value;
+  lessonDrawing(view);
   $("ai").value = ai.mode;
   $("status").classList.toggle("fault", ai.mode !== "mock");
   pairs("stats", view.stats, "span", "strong");
@@ -48,9 +78,9 @@ function draw(data) {
   }));
   $("events").replaceChildren(...audit.map(row => {
     const event = document.createElement("article");
-    event.append(node("strong", row.action + " · " + (row.outcome === "ok" ? "Выполнено" : row.outcome)),
+    event.append(node("strong", (operations[row.action] || row.action) + " · " + (row.outcome === "ok" ? "Выполнено" : row.outcome)),
       node("p",date(row.at) + " · " + row.actor + " · " + row.object),
-      node("small", row.rule + " · " + row.trace_id));
+      node("small", row.rule + " · " + row.action + " · " + row.trace_id));
     return event;
   }));
   if (!audit.length) $("events").append(node("p", "Записей пока нет."));
