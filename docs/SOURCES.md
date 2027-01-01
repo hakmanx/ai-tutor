@@ -1,0 +1,8 @@
+# Пределы внешних интерфейсов
+
+Используется только локальная имитация. Перепроверить версии, регион, тариф и договор при переходе к пилоту. Нет настроенного внешнего провайдера и разрешённых вызовов функций модели.
+
+- [Начало работы с API](https://developers.openai.com/api/docs/quickstart), [вызовы функций](https://developers.openai.com/api/docs/guides/function-calling), [структурированные ответы](https://developers.openai.com/api/docs/guides/structured-outputs). На сервере проверять не только формат, но и принадлежность источников и полномочия.
+- [Хранение данных](https://developers.openai.com/api/docs/guides/your-data), [защита несовершеннолетних](https://developers.openai.com/api/docs/guides/safety-checks/under-18-api-guidance), [условия использования](https://openai.com/policies/usage-policies/). При неопределённом возрасте или допустимости передачи персональных данных внешняя обработка закрыта. До обработки данных детей ниже применимого порога нужен согласованный режим ZDR. Отключение сохранения ответа само по себе этого не обеспечивает.
+- [Безопасность GitHub Actions](https://docs.github.com/en/actions/reference/security/secure-use). Проверка в отдельной среде без рабочих секретов. При добавлении сторонних Actions проверять и закреплять полный SHA.
+- Материалы для будущих адаптеров и независимых устройств — [Crossref REST](https://www.crossref.org/documentation/retrieve-metadata/rest-api/), [MQTT](https://www.home-assistant.io/integrations/mqtt/), [штатные извещатели](https://www.usfa.fema.gov/prevention/home-fires/prepare-for-fire/smoke-alarms/). Ни один внешний адаптер этим стендом не проверен.
