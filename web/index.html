@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Локальный стенд · DEMO</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/ui.js"></script>
+</head>
+<body>
+  <header><div class="wrap bar">
+    <div class="brand"><svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
+      <path d="M3 5Q3 2 6 2H15V15H3ZM18 2H27Q30 2 30 5V15H18ZM3 18H15V30H6Q3 30 3 27Z" fill="currentColor"/>
+      <circle cx="24" cy="24" r="6" fill="currentColor"/>
+    </svg><strong id="title">Загрузка стенда…</strong><small>DEMO</small></div>
+    <div class="role" id="role"></div>
+  </div></header>
+  <main class="wrap">
+    <nav aria-label="Разделы">
+      <button data-tab="work" aria-pressed="true">Сценарий</button>
+      <button data-tab="history" aria-pressed="false">Журнал</button>
+      <button data-tab="diagnostics" aria-pressed="false">Диагностика</button>
+    </nav>
+    <div id="warning" role="alert" hidden><span id="error"></span> <button id="refresh">Обновить экран</button></div>
+    <div id="waiting" role="status">Загружаем состояние…</div>
+    <div id="workspace" hidden>
+      <section id="work">
+        <div class="hero">
+          <div class="inside">
+            <div class="eyebrow" id="section"></div>
+            <h1 id="heading" tabindex="-1"></h1>
+            <p id="summary"></p>
+          </div>
+          <div id="picture" aria-hidden="true">
+            <svg viewBox="0 0 245 170" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+              <g class="tutor"><circle cx="80" cy="85" r="60" fill="white"/>
+                <path d="M80 85V25A60 60 0 0 1 140 85Z" fill="currentColor"/>
+                <path d="M80 25V145M20 85H140M38 43L122 127M38 127L122 43"/>
+                <path d="M80 85L122 43" stroke="white"/>
+                <g transform="rotate(12 183 83)"><rect x="163" y="30" width="40" height="112" rx="8" fill="white"/>
+                  <path d="M164 58H202M164 86H202M164 114H202"/><path d="M164 65V38Q164 31 171 31H195Q202 31 202 38V85H164Z" fill="currentColor"/><path d="M164 58H202" stroke="white"/></g>
+              </g>
+              <g class="review">
+                <path d="M60 28H167V149H60Z" transform="rotate(-10 114 87)"/>
+                <path d="M76 15H156L188 47V141H76Z" fill="white"/><path d="M156 15V47H188M92 39H128M92 63H168M92 78H147M92 93H136"/>
+                <circle cx="155" cy="105" r="31" fill="white"/><path d="m177 128 26 26" stroke-width="9"/>
+                <path d="m142 105 10 9 17-20" stroke-width="5"/>
+              </g>
+              <g class="server">
+                <rect x="35" y="28" width="172" height="48" rx="11" fill="white"/>
+                <rect x="35" y="89" width="172" height="48" rx="11" fill="white"/>
+                <path d="M55 52H122M55 113H122" stroke-width="8"/>
+                <circle cx="181" cy="52" r="5" fill="currentColor"/><circle cx="160" cy="52" r="5"/>
+                <circle cx="181" cy="113" r="5" fill="currentColor"/><circle cx="160" cy="113" r="5"/>
+                <path d="M122 137V153M95 153H149"/>
+              </g>
+              <g class="home">
+                <path d="M40 77 118 16 195 77V143H40Z" fill="white"/><path d="M25 86 118 12 211 86M98 143V96H135V143"/>
+                <rect x="60" y="79" width="20" height="23" rx="2"/><circle cx="124" cy="118" r="2" fill="currentColor"/>
+                <path d="M180 87Q194 99 211 99V115Q211 141 180 155Q149 141 149 115V99Q166 99 180 87Z" fill="currentColor"/>
+                <path d="M169 119 177 127 192 110" stroke="white" stroke-width="5"/>
+              </g>
+            </svg>
+          </div>
+        </div>
+        <div class="grid">
+          <div class="panel">
+            <div id="stats"></div>
+            <div id="actions"></div>
+            <div class="divider"></div>
+            <h2>Основания</h2>
+            <dl id="facts"></dl>
+            <div id="evidence"></div>
+          </div>
+          <aside>
+            <div class="panel">
+              <h2>Режим работы</h2>
+              <label for="ai">Имитатор OpenAI</label>
+              <select id="ai">
+                <option value="mock">Обычный режим</option>
+                <option value="offline">Без OpenAI</option>
+                <option value="budget">Лимит исчерпан</option>
+                <option value="invalid">Неверный JSON</option>
+                <option value="unknown">Вымышленный ID</option>
+              </select>
+              <p id="status" role="status"></p><p id="note"></p>
+              <div class="divider"></div>
+              <div id="health">Локальная обработка</div><p class="muted">Только синтетические данные. Внешних вызовов нет.</p>
+              <button id="reset">Начать заново</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+      <section class="panel" id="history" hidden><h1>Журнал действий</h1>
+        <p>Последние 25 записей. Содержимое ответов не записывается в журнал.</p><div id="events"></div></section>
+      <section class="panel" id="diagnostics" hidden><h1>Диагностика</h1><dl id="technical"></dl>
+        <div class="controls"><button id="download" class="primary">Выгрузить обезличенный отчёт</button>
+          <button id="foreign">Проверить чужой объект</button><button id="revoke">Отозвать доступ</button></div>
+        <p id="result" role="status"></p>
+        <p>Отзыв завершает текущий тестовый сеанс. При загрузке страницы стенд выдаст новый сеанс с той же фиксированной ролью.</p>
+      </section>
+      <footer><span id="build"></span><span id="updated"></span></footer>
+    </div>
+  </main>
+</body>
+</html>

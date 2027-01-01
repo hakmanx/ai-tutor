@@ -1,0 +1,900 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "G1.01 · Локальные сценарии DEMO",
+    "version": "0.1.0-demo.1",
+    "description": "Только синтетические данные. У каждого экземпляра один модуль, одна назначенная роль и один общий синтетический объект. Используйте адрес из поля resource при получении сеанса. Другие маршруты скрыты. Предметные методы §7.2 ещё не реализованы. Открывайте через точный адрес стенда. Для запросов с Origin требуется тот же источник. Sec-Fetch-Site, если есть, допускает same-origin или none. Ответы не кэшируются. Только application/json в UTF-8. Один Content-Length, от 1 до 1024 байт, без Transfer-Encoding."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Тот же процесс DEMO на локальном компьютере"
+    }
+  ],
+  "security": [
+    {
+      "Session": []
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Проверить, какой модуль запущен",
+        "operationId": "getHealth",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Сам процесс отвечает. Источники и оборудование не проверяются.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                },
+                "example": {
+                  "module": "review",
+                  "build": "0.1.0-demo.1"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/session": {
+      "post": {
+        "summary": "Получить локальный сеанс DEMO",
+        "operationId": "createSession",
+        "description": "Пользователь не выбирает роль или объект. Доступ открыт локальному пользователю компьютера.",
+        "security": [],
+        "requestBody": {
+          "$ref": "#/components/requestBodies/Empty"
+        },
+        "responses": {
+          "200": {
+            "description": "Сеанс выдан на один час.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManySessions"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/revoke": {
+      "post": {
+        "summary": "Отозвать текущий сеанс",
+        "operationId": "revokeSession",
+        "description": "Требуется пустой объект. Другое корректное тело JSON скрывает маршрут с ошибкой 404. Остальные сеансы остаются активными.",
+        "requestBody": {
+          "$ref": "#/components/requestBodies/Empty"
+        },
+        "responses": {
+          "200": {
+            "description": "Сеанс отозван.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Revoked"
+                },
+                "example": {
+                  "revoked": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Hidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/{module}/demo": {
+      "parameters": [
+        {
+          "name": "module",
+          "in": "path",
+          "required": true,
+          "description": "У каждого экземпляра один модуль, одна назначенная роль и один общий синтетический объект. Используйте адрес из поля resource при получении сеанса. Другие маршруты скрыты.",
+          "schema": {
+            "$ref": "#/components/schemas/Module"
+          }
+        }
+      ],
+      "get": {
+        "summary": "Получить состояние, действия и журнал",
+        "operationId": "getDemo",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Snapshot"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Hidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "post": {
+        "summary": "Выполнить один шаг DEMO",
+        "operationId": "applyDemoAction",
+        "description": "Роль и область назначены сервером. Для новой операции используйте новый Idempotency-Key. При потере ответа повторите с теми же действием, ключом и If-Match. Повтор возвращает исходный снимок, который может уже устареть. Получите актуальную версию через GET.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Уникальный идентификатор операции в рамках модуля и тестовой роли, общий для её сеансов.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,80}$"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "Точный ETag снимка с двойными кавычками.",
+            "schema": {
+              "type": "string",
+              "pattern": "^\"[1-9][0-9]*\"$",
+              "example": "\"1\""
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "Только application/json в UTF-8. Один Content-Length, от 1 до 1024 байт, без Transfer-Encoding.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Action"
+              },
+              "examples": {
+                "start": {
+                  "summary": "Начало сценария на исходном экране",
+                  "value": {
+                    "action": "start"
+                  }
+                },
+                "offline": {
+                  "summary": "Имитировать недоступность OpenAI",
+                  "value": {
+                    "action": "ai_offline"
+                  }
+                },
+                "recover": {
+                  "summary": "Восстановить имитатор",
+                  "value": {
+                    "action": "ai_mock"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Изменение принято. Версия увеличивается на один. При точном повторе сервер возвращает сохранённый снимок и его ETag.",
+            "headers": {
+              "ETag": {
+                "required": true,
+                "description": "Значение rev в двойных кавычках для следующего If-Match.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\"[1-9][0-9]*\"$",
+                  "example": "\"1\""
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Hidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidStep"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "Session": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Session",
+        "description": "Временное значение session из POST /api/v1/session. Срок действия один час, до отзыва или перезапуска процесса. Хранить только в памяти."
+      }
+    },
+    "schemas": {
+      "Module": {
+        "type": "string",
+        "enum": [
+          "tutor",
+          "review",
+          "server",
+          "home"
+        ],
+        "description": "У каждого экземпляра один модуль, одна назначенная роль и один общий синтетический объект. Используйте адрес из поля resource при получении сеанса. Другие маршруты скрыты."
+      },
+      "Empty": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {}
+      },
+      "Health": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "module",
+          "build"
+        ],
+        "properties": {
+          "module": {
+            "$ref": "#/components/schemas/Module"
+          },
+          "build": {
+            "type": "string"
+          }
+        }
+      },
+      "Session": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "session",
+          "resource"
+        ],
+        "properties": {
+          "session": {
+            "type": "string",
+            "description": "Непрозрачное значение для заголовка X-Session.",
+            "minLength": 1
+          },
+          "resource": {
+            "type": "string",
+            "enum": [
+              "/api/v1/tutor/demo",
+              "/api/v1/review/demo",
+              "/api/v1/server/demo",
+              "/api/v1/home/demo"
+            ],
+            "description": "Единственный путь, доступный в данном процессе."
+          }
+        }
+      },
+      "Revoked": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "revoked"
+        ],
+        "properties": {
+          "revoked": {
+            "type": "boolean",
+            "const": true
+          }
+        }
+      },
+      "Action": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,39}$",
+            "description": "Код из view.actions или одна из общих операций reset, ai_mock, ai_offline, ai_budget, ai_invalid, ai_unknown."
+          }
+        }
+      },
+      "Snapshot": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "rev",
+          "updated",
+          "created",
+          "meta",
+          "view",
+          "audit",
+          "ai",
+          "trace_id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rev": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "updated": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Metadata"
+          },
+          "view": {
+            "$ref": "#/components/schemas/View"
+          },
+          "audit": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditRecord"
+            },
+            "maxItems": 25,
+            "description": "Последние события, сначала новые."
+          },
+          "ai": {
+            "$ref": "#/components/schemas/Simulation"
+          },
+          "trace_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Идентификатор последней записи аудита в этом снимке либо null, если записи отсутствуют."
+          }
+        }
+      },
+      "Metadata": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "module",
+          "port",
+          "title",
+          "role",
+          "section",
+          "topic",
+          "rule",
+          "color",
+          "pale",
+          "intro",
+          "build"
+        ],
+        "properties": {
+          "module": {
+            "$ref": "#/components/schemas/Module"
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "title": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "description": "Фиксированная роль этого стенда."
+          },
+          "section": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "pale": {
+            "type": "string"
+          },
+          "intro": {
+            "type": "string"
+          },
+          "build": {
+            "type": "string"
+          }
+        }
+      },
+      "Pair": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "minItems": 2,
+        "maxItems": 2,
+        "description": "Пара строк. Метка и значение либо код действия и подпись кнопки."
+      },
+      "View": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "heading",
+          "summary",
+          "stats",
+          "facts",
+          "actions",
+          "evidence"
+        ],
+        "properties": {
+          "heading": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "stats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Pair"
+            },
+            "maxItems": 3
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Pair"
+            }
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Pair"
+            }
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "description": "Ссылки на основания внутри синтетического сценария."
+          }
+        }
+      },
+      "AuditRecord": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "seq",
+          "at",
+          "actor",
+          "action",
+          "object",
+          "outcome",
+          "rule",
+          "trace_id"
+        ],
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "object": {
+            "type": "string",
+            "enum": [
+              "tutor/demo",
+              "review/demo",
+              "server/demo",
+              "home/demo"
+            ]
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "trace_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "Simulation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mode",
+          "label",
+          "attempts",
+          "adapter",
+          "schema",
+          "tools",
+          "cost",
+          "tokens"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "mock",
+              "offline",
+              "budget",
+              "invalid",
+              "unknown"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "attempts": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2
+          },
+          "adapter": {
+            "type": "string",
+            "const": "mock-v1"
+          },
+          "schema": {
+            "type": "integer",
+            "const": 1
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 0
+          },
+          "cost": {
+            "type": "number",
+            "const": 0
+          },
+          "tokens": {
+            "type": "integer",
+            "const": 0
+          },
+          "note": {
+            "type": "string",
+            "description": "Только при успешной проверке предложения имитатора."
+          },
+          "evidence_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 1,
+            "description": "Одна ссылка из view.evidence при успешной проверке."
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message_ru",
+          "retryable",
+          "trace_id"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "origin",
+              "size",
+              "json",
+              "session",
+              "sessions",
+              "fixed_role",
+              "hidden",
+              "conflict",
+              "stale",
+              "fields",
+              "action",
+              "key",
+              "step",
+              "unavailable"
+            ]
+          },
+          "message_ru": {
+            "type": "string"
+          },
+          "retryable": {
+            "type": "boolean",
+            "description": "true только при 429 или 503."
+          },
+          "trace_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Неправильные заголовки, размер тела (size) или ошибка разбора JSON (json).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Сеанс отсутствует, истёк, отозван или выдан другим процессом (session).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Не выполнена проверка происхождения (origin). При создании сеанса также запрещена передача полей (fixed_role).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Hidden": {
+        "description": "Ресурс скрыт или не поддерживается (hidden).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "Поле If-Match не соответствует текущей версии или отсутствует (stale). Повторное использование ключа с другой версией или действием даёт conflict.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "code": "stale",
+              "message_ru": "Данные изменились. Обновите экран и сравните.",
+              "retryable": false,
+              "trace_id": "00000000-0000-4000-8000-000000000002"
+            }
+          }
+        }
+      },
+      "InvalidStep": {
+        "description": "Проверьте поля (fields), код действия (action), доступность шага (step) и ключ операции (key).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "TooManySessions": {
+        "description": "Достигнут лимит в 128 активных сеансов (sessions).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "required": true,
+            "description": "Время до повторной попытки в секундах.",
+            "schema": {
+              "type": "integer",
+              "const": 3600
+            }
+          }
+        }
+      },
+      "Unavailable": {
+        "description": "Внутренняя ошибка стенда (unavailable). Повторите после проверки доступности.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Snapshot": {
+        "description": "Снимок состояния DEMO. В примере для review все значения, включая время и UUID, синтетические.",
+        "headers": {
+          "ETag": {
+            "required": true,
+            "description": "Значение rev в двойных кавычках для следующего If-Match.",
+            "schema": {
+              "type": "string",
+              "pattern": "^\"[1-9][0-9]*\"$",
+              "example": "\"1\""
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Snapshot"
+            },
+            "example": {
+              "id": "00000000-0000-4000-8000-000000000001",
+              "rev": 1,
+              "created": "2000-01-01T00:00:00.000+00:00",
+              "updated": "2000-01-01T00:00:00.000+00:00",
+              "meta": {
+                "module": "review",
+                "port": 8762,
+                "title": "Проверка рукописи",
+                "role": "Профессор",
+                "section": "Экспертиза",
+                "topic": "Единицы измерения",
+                "rule": "Р-04а • v1",
+                "color": "#155f8d",
+                "pale": "#dcefff",
+                "intro": "Проследите путь от исходной таблицы до вывода и проверьте размерность результата.",
+                "build": "0.1.0-demo.1"
+              },
+              "view": {
+                "heading": "Энергия за четыре часа",
+                "summary": "Сверьте вывод статьи с таблицей. Все три режима работы вымышлены.",
+                "stats": [
+                  [
+                    "Версия",
+                    "v1"
+                  ],
+                  [
+                    "Расчёты",
+                    "0 из 3"
+                  ],
+                  [
+                    "Режим",
+                    "Закрытый"
+                  ]
+                ],
+                "facts": [
+                  [
+                    "Строка 1 · основной режим",
+                    "2,5 МВт, 4 ч."
+                  ],
+                  [
+                    "Выводы · абзац 1",
+                    "Энергия в основном режиме составила 10 МВт."
+                  ],
+                  [
+                    "Метод",
+                    "E = P × t при постоянной мощности."
+                  ]
+                ],
+                "actions": [
+                  [
+                    "start",
+                    "Проверить рукопись"
+                  ]
+                ],
+                "evidence": [
+                  "r1-main",
+                  "r1-idle",
+                  "r1-low",
+                  "r1-conclusion"
+                ]
+              },
+              "audit": [],
+              "ai": {
+                "mode": "mock",
+                "label": "Имитатор работает",
+                "attempts": 1,
+                "adapter": "mock-v1",
+                "schema": 1,
+                "tools": [],
+                "cost": 0,
+                "tokens": 0,
+                "note": "Проследите путь от исходной таблицы до вывода и проверьте размерность результата.",
+                "evidence_ids": [
+                  "r1-main"
+                ]
+              },
+              "trace_id": null
+            }
+          }
+        }
+      }
+    },
+    "requestBodies": {
+      "Empty": {
+        "description": "Отправьте пустой объект {}. Только application/json в UTF-8. Один Content-Length, от 1 до 1024 байт, без Transfer-Encoding.",
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Empty"
+            },
+            "example": {}
+          }
+        }
+      }
+    }
+  }
+}
