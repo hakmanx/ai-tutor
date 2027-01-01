@@ -119,6 +119,12 @@ async function request(path, body, extra={}) {
   lastSync = new Date().toISOString();
   return result;
 }
+function clearSession() {
+  current = report = session = resource = lastSync = null;
+  $("workspace").remove();
+  document.querySelector("nav").remove();
+  $("role").textContent = "";
+}
 async function perform(fn) {
   if (busy) return;
   busy = true;
@@ -131,7 +137,8 @@ async function perform(fn) {
     $("error").textContent = error.status ? error.message :
       "Нет связи. Показаны последние данные. Восстановите соединение и сверьте журнал.";
     $("warning").hidden = false;
-    $("health").textContent = "Обновление не подтверждено";
+    if (error.status === 401) clearSession();
+    else $("health").textContent = "Обновление не подтверждено";
   }
   finally {
     $("waiting").hidden = true;
@@ -182,8 +189,7 @@ $("foreign").onclick = () => perform(async () => {
 });
 $("revoke").onclick = () => perform(async () => {
   await request("/api/v1/revoke", {});
-  $("workspace").remove();
-  document.querySelector("nav").remove();
+  clearSession();
   $("error").textContent = "Доступ отозван. Для нового сеанса обновите страницу.";
   $("warning").hidden = false;
 });

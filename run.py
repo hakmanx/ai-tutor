@@ -16,7 +16,7 @@ from contextlib import closing, contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from engine import BASE, META, MODULE, Problem, Store
+from engine import BASE, META, MODULE, Problem, Store, valid_scope
 
 ROOT = BASE / ".demo"
 FILE = ROOT / "state.sqlite"
@@ -131,7 +131,7 @@ def copy_database(src, dst):
     if not src.is_file() or src.is_symlink() or dst.exists():
         raise SystemExit("Нужна существующая база и новый путь назначения.")
     with closing(sqlite3.connect(src)) as db:
-        if (db.execute("PRAGMA integrity_check").fetchone()[0] != "ok" or
+        if (not valid_scope(db) or db.execute("PRAGMA integrity_check").fetchone()[0] != "ok" or
                 db.execute("SELECT scope FROM record").fetchall() != [(MODULE,)]):
             raise SystemExit("База повреждена или от другого модуля.")
         with closing(sqlite3.connect(dst)) as output:

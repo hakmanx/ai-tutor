@@ -63,6 +63,20 @@ def suggestion(view, mode):
     return result
 
 
+ACTOR = MODULE + ":demo:" + META["role"]
+
+
+def valid_scope(db):
+    """Refuse a mixed installation on startup and before restoring a copy."""
+    if db.execute("SELECT 1 FROM record WHERE scope IS NOT ?", (MODULE,)).fetchone():
+        return False
+    if db.execute("SELECT 1 FROM audit WHERE object IS NOT ?", (MODULE + "/demo",)).fetchone():
+        return False
+    if db.execute("SELECT 1 FROM ledger WHERE actor IS NOT ?", (ACTOR,)).fetchone():
+        return False
+    return True
+
+
 class Store:
     def __init__(self, file):
         self.file = file
@@ -79,7 +93,7 @@ class Store:
                     seq INTEGER PRIMARY KEY, at TEXT, actor TEXT, action TEXT,
                     object TEXT, outcome TEXT, rule TEXT, trace_id TEXT);
             """)
-            if db.execute("SELECT 1 FROM record WHERE scope<>?", (MODULE,)).fetchone():
+            if not valid_scope(db):
                 raise RuntimeError("Неверная область базы DEMO")
             now = utc()
             db.execute("INSERT OR IGNORE INTO record VALUES (?,?,1,?,?,?,?)",
@@ -133,7 +147,8 @@ class Store:
     def snapshot(self, db):
         row = db.execute("SELECT * FROM record WHERE scope=?", (MODULE,)).fetchone()
         view = domain.view(json.loads(row["body"]))
-        audit = [dict(x) for x in db.execute("SELECT * FROM audit ORDER BY seq DESC LIMIT 25")]
+        audit = [dict(x) for x in db.execute(
+            "SELECT * FROM audit WHERE object=? ORDER BY seq DESC LIMIT 25", (MODULE + "/demo",))]
         return dict(id=row["id"], rev=row["rev"], updated=row["updated"],
                     created=row["created"], meta=META, view=view, audit=audit,
                     ai=suggestion(view, row["mode"]), trace_id=audit[0]["trace_id"] if audit else None)
@@ -149,12 +164,15 @@ class Store:
             raise Problem(422, "key", "Нужен корректный ключ операции.")
         expected = headers.get("If-Match", "")
         digest = hashlib.sha256(json.dumps([MODULE, action, expected]).encode()).hexdigest()
-        actor = MODULE + ":demo:" + META["role"]
+        actor = ACTOR
         replay = db.execute("SELECT * FROM ledger WHERE actor=? AND key=?", (actor, key)).fetchone()
         if replay:
             if replay["digest"] != digest:
                 raise Problem(409, "conflict", "Этот ключ занят другой операцией.")
-            return json.loads(replay["response"])
+            saved = json.loads(replay["response"])
+            if saved["meta"]["module"] != MODULE:
+                raise Problem(409, "conflict", "Несовместимая область операции.")
+            return saved
         row = db.execute("SELECT * FROM record WHERE scope=?", (MODULE,)).fetchone()
         if expected != f'"{row["rev"]}"':
             raise Problem(409, "stale", "Данные изменились. Обновите экран и сравните.")

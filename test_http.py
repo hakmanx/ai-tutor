@@ -10,7 +10,7 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
-from engine import BASE, MODULE, ROUTE
+from engine import BASE, MODULE, ROUTE, Store
 from run import HOST, build_server, copy_database
 
 
@@ -142,6 +142,18 @@ class HTTP(unittest.TestCase):
         self.call(data={"action":"a"*1500}, status=400)
         self.call(data={"action":"start"}, status=422)
         self.call("/_stop", {}, 403)
+
+    def test_reject_foreign_audit_or_ledger_on_restore(self):
+        self.step("start")
+        for table, field in (("audit", "object"), ("ledger", "actor")):
+            mixed = self.file.with_name(table + ".sqlite")
+            copy_database(self.file, mixed)
+            with closing(sqlite3.connect(mixed)) as conn, conn:
+                conn.execute(f"UPDATE {table} SET {field}='other/demo'")
+            with self.assertRaises(RuntimeError):
+                Store(mixed)
+            with self.assertRaises(SystemExit):
+                copy_database(mixed, self.file.with_name("rejected.sqlite"))
 
     def test_contract(self):
         schema = self.call("/openapi.json")
