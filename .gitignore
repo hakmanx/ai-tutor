@@ -1,0 +1,10 @@
+.demo/
+__pycache__/
+*.py[cod]
+.env*
+*.sqlite*
+*.db*
+*.log
+.venv/
+*.pem
+*.key
