@@ -1,0 +1,9 @@
+test_A05_erasure_requires_stopped_service_and_explicit_confirmation (test_erasure.Erasure.test_A05_erasure_requires_stopped_service_and_explicit_confirmation) ... ok
+test_A05_foreign_installation_and_generation_rollback (test_erasure.Erasure.test_A05_foreign_installation_and_generation_rollback) ... ok
+test_A05_interrupted_cleanup_and_lost_active_copy (test_erasure.Erasure.test_A05_interrupted_cleanup_and_lost_active_copy) ... ok
+test_A05_old_backup_cannot_revive_erased_data (test_erasure.Erasure.test_A05_old_backup_cannot_revive_erased_data) ... ok
+test_A05_ordinary_backup_still_recovers_record_and_replay (test_erasure.Erasure.test_A05_ordinary_backup_still_recovers_record_and_replay) ... ok
+test_A05_restore_without_journal_fails_closed (test_erasure.Erasure.test_A05_restore_without_journal_fails_closed) ... ok
+Ran 28 tests in 9.577s
+OK
+tutor A05 PASS 156.0.8078.79
