@@ -10,3 +10,7 @@ backup-demo:
 	@$(PYTHON) run.py backup
 restore-demo:
 	@$(PYTHON) run.py restore
+
+.PHONY: erase-demo
+erase-demo:
+	@$(PYTHON) run.py erase

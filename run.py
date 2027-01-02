@@ -16,6 +16,8 @@ from contextlib import closing, contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import retention
+import domain
 from engine import BASE, META, MODULE, Problem, Store, valid_scope
 
 ROOT = BASE / ".demo"
@@ -189,17 +191,35 @@ def main(action):
             except SystemExit:
                 time.sleep(.05)
         raise SystemExit("Остановка не подтверждена.")
+    if action == "erase":
+        if os.environ.get("CONFIRM") != "ERASE-DEMO":
+            raise SystemExit("Для удаления примера укажите CONFIRM=ERASE-DEMO.")
+        with exclusive():
+            retention.erase(FILE, MODULE, domain.initial())
+            print("Пример удалён. Сеансы завершены. Журнал удаления сохранён.")
+        return
     if action not in {"backup", "restore"}:
         raise SystemExit("python3 run.py start|stop|backup|restore")
     with exclusive(), tempfile.TemporaryDirectory(dir=ROOT) as temp:
         backup = ROOT / "backup.sqlite"
         tmp = Path(temp) / "ready"
         if action == "backup":
+            if not FILE.is_file() or FILE.is_symlink():
+                raise SystemExit("Нет базы DEMO.")
+            with closing(sqlite3.connect(FILE)) as db:
+                _, saved, current = retention.generation(db, FILE, MODULE)
+                if saved != current:
+                    raise SystemExit("Сначала запустите стенд для очистки.")
             copy_database(FILE, tmp)
             os.replace(tmp, backup)
             print("Локальная копия обновлена.")
         else:
+            if FILE.is_symlink():
+                raise SystemExit("Активная база не может быть ссылкой.")
             copy_database(backup, tmp)
+            if not retention.filter_restore(tmp, FILE, MODULE, domain.initial()):
+                print("Старая копия отклонена по журналу удаления. Текущий пример сохранён.")
+                return
             if FILE.exists():
                 previous = ROOT / f"previous-{time.time_ns()}.sqlite"
                 copy_database(FILE, previous)
@@ -209,4 +229,7 @@ def main(action):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) == 2 else "")
+    try:
+        main(sys.argv[1] if len(sys.argv) == 2 else "")
+    except (RuntimeError, sqlite3.DatabaseError, ValueError):
+        raise SystemExit("Проверьте совместимость БД и журнала удаления этой установки.") from None
