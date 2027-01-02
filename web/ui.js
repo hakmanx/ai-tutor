@@ -102,7 +102,7 @@ function draw(data) {
   pairs("technical", [
     ["Сборка",meta.build],["Обмен с локальной службой",date(lastSync)],
     ["База и API","Соединение установлено. Версия состояния " + data.rev],
-    ["Очередь имитатора", report.queue ?? "В этом сценарии отдельной очереди нет"],
+    ["Очередь предметного сценария", report.queue ?? "См. отдельную очередь запусков A06"],
     ["Внешние каналы","Отключены. Фактическая доставка не проверялась."],
     ["Имитатор OpenAI",ai.label + " Попыток имитации — " + ai.attempts],
     ["Затраты API","0 токенов · 0 $"],["Правило",meta.rule]
@@ -175,8 +175,30 @@ $("reset").onclick = () => {
 $("refresh").onclick = () => location.reload();
 document.querySelectorAll("[data-tab]").forEach(button => button.onclick = () => {
   tab(button.dataset.tab);
-  perform(load);
+  perform(async () => {
+    await load();
+    if (button.dataset.tab === "diagnostics") await deliveries();
+  });
 });
+async function deliveries() {
+  const rows = $("deliveries");
+  rows.replaceChildren();
+  const {events} = await request(resource + "/outbox");
+  const labels = {
+    queued:"В очереди", sending:"Попытка начата",
+    accepted:"Принято имитатором", unknown:"Доставка неизвестна · автоповтор запрещён",
+    failed:"Очередь ошибок · отказ имитатора"
+  };
+  if (!events.length) rows.append(node("p","Событий пока нет."));
+  for (const item of events) {
+    const line = node("article", "");
+    line.append(node("strong", labels[item.status]),
+      node("p", "Версия " + item.revision + " · попыток " + item.attempts),
+      node("code", item.id));
+    rows.append(line);
+  }
+}
+$("reload-events").onclick = () => perform(deliveries);
 function saveJSON(data, name) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)], {type:"application/json"}));
   const link = document.createElement("a");

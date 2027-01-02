@@ -86,3 +86,7 @@ select{display:block;margin:6px 0 12px;width:100%}
 #strip .shaded{background:var(--accent)}
 
 #retention{background:var(--tint);padding:17px;border-radius:12px;margin-top:18px}
+
+#delivery{margin-top:20px}
+#delivery button,#deliveries article{margin:10px 0}
+#deliveries code{overflow-wrap:anywhere}

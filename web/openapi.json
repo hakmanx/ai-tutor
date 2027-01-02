@@ -1,8 +1,8 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "G1.03 · Локальные сценарии DEMO",
-    "version": "0.1.0-demo.3",
+    "title": "G1.04 · Локальные сценарии DEMO",
+    "version": "0.1.0-demo.4",
     "description": "Только синтетические данные. У каждого экземпляра один модуль, одна назначенная роль и один общий синтетический объект. Используйте адрес из поля resource при получении сеанса. Другие маршруты скрыты. Предметные методы §7.2 ещё не реализованы. Открывайте через точный адрес стенда. Для запросов с Origin требуется тот же источник. Sec-Fetch-Site, если есть, допускает same-origin или none. Ответы не кэшируются. Только application/json в UTF-8. Один Content-Length, от 1 до 1024 байт, без Transfer-Encoding."
   },
   "servers": [
@@ -32,7 +32,7 @@
                 },
                 "example": {
                   "module": "review",
-                  "build": "0.1.0-demo.3"
+                  "build": "0.1.0-demo.4"
                 }
               }
             }
@@ -345,6 +345,95 @@
                       }
                     }
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Hidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/{module}/demo/outbox": {
+      "parameters": [
+        {
+          "name": "module",
+          "in": "path",
+          "required": true,
+          "description": "У каждого экземпляра один модуль, одна назначенная роль и один общий синтетический объект. Используйте адрес из поля resource при получении сеанса. Другие маршруты скрыты.",
+          "schema": {
+            "$ref": "#/components/schemas/Module"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "readOutbox",
+        "summary": "Состояние локальной очереди A06",
+        "responses": {
+          "200": {
+            "description": "Последние 25 запусков основного сценария, сначала новые",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "events": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "revision": {
+                            "type": "integer"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "queued",
+                              "sending",
+                              "accepted",
+                              "failed",
+                              "unknown"
+                            ]
+                          },
+                          "created": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "attempts": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "revision",
+                          "status",
+                          "created",
+                          "attempts"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "maxItems": 25
+                    }
+                  },
+                  "required": [
+                    "events"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -949,7 +1038,7 @@
                 "color": "#155f8d",
                 "pale": "#dcefff",
                 "intro": "Проследите путь от исходной таблицы до вывода и проверьте размерность результата.",
-                "build": "0.1.0-demo.3"
+                "build": "0.1.0-demo.4"
               },
               "view": {
                 "heading": "Энергия за четыре часа",
