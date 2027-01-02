@@ -1,4 +1,4 @@
-name: G1.04 local demo
+name: G1.05 local demo
 on: [pull_request]
 permissions: {}
 jobs:

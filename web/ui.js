@@ -2,6 +2,7 @@
 const $ = id => document.getElementById(id);
 let session, resource, current, busy = false, report, lastSync;
 const operations = {
+  school_import:"Импорт задания", school_deadline:"Получен новый срок",
   export:"Подготовить выгрузку",
   start:"Начало сценария", reset:"Начать заново", denied:"Отказ в доступе или действии",
   ai_offline:"Отключить имитатор", ai_mock:"Включить имитатор", ai_invalid:"Неверный формат",
@@ -53,6 +54,50 @@ function tab(id) {
     $(button.dataset.tab).hidden = !active;
   }
 }
+function drawSchool(school) {
+  const {assignment, actions, sync} = school;
+  $("school-actions").replaceChildren(...actions.map(([action, label], index) => {
+    const button = node("button", label);
+    button.dataset.action = action;
+    button.className = index === actions.length - 1 ? "primary" : "";
+    button.onclick = () => change(action);
+    return button;
+  }));
+  $("sync-result").textContent = {
+    empty:"Источник готов. Заданий в плане пока нет.",
+    created:"Задание добавлено. Можно повторить импорт.",
+    duplicate:"Та же версия. В плане по-прежнему одно задание.",
+    updated:"Источник изменил срок. План пересчитан."
+  }[sync];
+  $("school-details").hidden = !assignment;
+  if (!assignment) return;
+  const {history, minutes, due, source, external_id} = assignment;
+  const {days, limit, reserve, unplanned} = history.at(-1).plan;
+  // Render the fixture's original offset even when the browser is in a different zone.
+  const stamp = iso => Number(iso.slice(8,10)) + " сентября, " + iso.slice(11,16);
+  $("school-due").textContent = "Сдать до " + stamp(due) + " · занятия в 17:00";
+  $("days").replaceChildren(...days.map(({start, minutes}, i) => {
+    const cell = node("div", "");
+    const label = ["Пн","Вт","Ср","Чт","Пт","Сб","Вс"][i];
+    cell.append(node("span", label + " " + Number(start.slice(8,10))),
+                node("strong", minutes ? minutes + " мин" : "—"));
+    if (minutes) cell.className = "booked";
+    return cell;
+  }));
+  $("budget").textContent = "В плане " + (minutes - unplanned) + " из " + minutes +
+    " мин · лимит " + limit + " мин в день · резерв " + reserve + "%";
+  $("conflict").hidden = !unplanned;
+  $("shortfall").textContent = "Сдать завтра утром. До срока не хватает " + unplanned +
+    " мин с учётом резерва. Даже без резерва задание превышает дневной лимит на " +
+    (minutes - limit) + " мин.";
+  $("source-info").textContent = source + " · " + external_id;
+  $("versions").replaceChildren(...history.map(entry => {
+    const row = node("li", "");
+    row.append(node("strong", entry.reason), node("p", "Срок до " + stamp(entry.due)),
+               node("small", "В плане " + (minutes - entry.plan.unplanned) + " мин"));
+    return row;
+  }));
+}
 function draw(data) {
   current = data;
   const {meta, view, ai, audit} = data;
@@ -64,6 +109,7 @@ function draw(data) {
       build:"Сборка " + meta.build, updated:"Изменено " + date(data.updated)
   })) $(id).textContent = value;
   lessonDrawing(view);
+  drawSchool(data.school);
   $("ai").value = ai.mode;
   $("status").classList.toggle("fault", ai.mode !== "mock");
   pairs("stats", view.stats, "span", "strong");
@@ -165,7 +211,8 @@ function change(action) {
     const data = await request(resource, {action},
       {"If-Match":'"'+current.rev+'"', "Idempotency-Key":crypto.randomUUID()});
     draw(data);
-    if (!action.startsWith("ai_")) $("heading").focus({preventScroll:false});
+    if (action.startsWith("school_")) $("sync-result").focus({preventScroll:true});
+    else if (!action.startsWith("ai_")) $("heading").focus({preventScroll:false});
   });
 }
 $("ai").onchange = e => change("ai_" + e.target.value);

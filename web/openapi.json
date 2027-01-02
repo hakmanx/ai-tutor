@@ -1,8 +1,8 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "G1.04 · Локальные сценарии DEMO",
-    "version": "0.1.0-demo.4",
+    "title": "G1.05 · Локальные сценарии DEMO",
+    "version": "0.1.0-demo.5",
     "description": "Только синтетические данные. У каждого экземпляра один модуль, одна назначенная роль и один общий синтетический объект. Используйте адрес из поля resource при получении сеанса. Другие маршруты скрыты. Предметные методы §7.2 ещё не реализованы. Открывайте через точный адрес стенда. Для запросов с Origin требуется тот же источник. Sec-Fetch-Site, если есть, допускает same-origin или none. Ответы не кэшируются. Только application/json в UTF-8. Один Content-Length, от 1 до 1024 байт, без Transfer-Encoding."
   },
   "servers": [
@@ -32,7 +32,7 @@
                 },
                 "example": {
                   "module": "review",
-                  "build": "0.1.0-demo.4"
+                  "build": "0.1.0-demo.5"
                 }
               }
             }
@@ -544,7 +544,7 @@
           "action": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9_]{0,39}$",
-            "description": "Код из view.actions или одна из общих операций reset, ai_mock, ai_offline, ai_budget, ai_invalid, ai_unknown."
+            "description": "Код из view.actions, school.actions или одна из общих операций reset, ai_mock, ai_offline, ai_budget, ai_invalid, ai_unknown."
           }
         }
       },
@@ -631,6 +631,10 @@
                 "minimum": 0
               }
             }
+          },
+          "school": {
+            "$ref": "#/components/schemas/School",
+            "description": "План DEMO. Снимки повторов операций до G1.05 могут не содержать поле."
           }
         }
       },
@@ -905,6 +909,184 @@
             "format": "uuid"
           }
         }
+      },
+      "School": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "assignment",
+          "sync",
+          "actions"
+        ],
+        "properties": {
+          "assignment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Assignment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sync": {
+            "enum": [
+              "empty",
+              "created",
+              "duplicate",
+              "updated"
+            ]
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Pair"
+            },
+            "minItems": 1,
+            "maxItems": 2
+          }
+        }
+      },
+      "Assignment": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source",
+          "external_id",
+          "version",
+          "subject",
+          "topic",
+          "skill",
+          "rights",
+          "minutes",
+          "due",
+          "history"
+        ],
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "external_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "enum": [
+              1,
+              2
+            ]
+          },
+          "subject": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "skill": {
+            "type": "string"
+          },
+          "rights": {
+            "type": "string"
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "due": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SchoolRevision"
+            },
+            "minItems": 1,
+            "maxItems": 2
+          }
+        }
+      },
+      "SchoolRevision": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "due",
+          "checksum",
+          "reason",
+          "plan"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "enum": [
+              1,
+              2
+            ]
+          },
+          "due": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "checksum": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/Week"
+          }
+        }
+      },
+      "Week": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "limit",
+          "reserve",
+          "days",
+          "unplanned"
+        ],
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reserve": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "start",
+                "minutes"
+              ],
+              "properties": {
+                "start": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "minutes": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "minItems": 7,
+            "maxItems": 7
+          },
+          "unplanned": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
       }
     },
     "responses": {
@@ -1038,7 +1220,7 @@
                 "color": "#155f8d",
                 "pale": "#dcefff",
                 "intro": "Проследите путь от исходной таблицы до вывода и проверьте размерность результата.",
-                "build": "0.1.0-demo.4"
+                "build": "0.1.0-demo.5"
               },
               "view": {
                 "heading": "Энергия за четыре часа",

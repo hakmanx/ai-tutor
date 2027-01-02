@@ -90,3 +90,21 @@ select{display:block;margin:6px 0 12px;width:100%}
 #delivery{margin-top:20px}
 #delivery button,#deliveries article{margin:10px 0}
 #deliveries code{overflow-wrap:anywhere}
+
+#school-actions{margin:16px 0 10px}
+#sync-result{color:var(--accent)}
+#days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:18px 0}
+#days div{text-align:center;padding:11px 2px;background:#f6f7fa;color:var(--muted);border-radius:10px;font-size:.84rem}
+#days .booked{background:var(--tint);color:var(--accent)}
+#days strong{display:block;font-size:1rem}
+#versions{padding-left:21px}
+#versions li{margin:14px 0}
+#conflict{border-left:4px solid #b45b0c;border-radius:8px;background:#fff2e4;padding:18px;margin-top:20px;color:#703707}
+#conflict ul{padding-left:20px}
+#conflict li+li{margin-top:8px}
+@media(max-width:980px){#school .grid{grid-template-columns:1fr}}
+@media(max-width:590px){
+  nav{display:grid;grid-template-columns:1fr 1fr}
+  #days{grid-template-columns:repeat(4,1fr)}
+  #days strong{font-size:.87rem}
+}

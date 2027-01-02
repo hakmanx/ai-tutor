@@ -18,12 +18,50 @@
   <main class="wrap">
     <nav aria-label="Разделы">
       <button data-tab="work" aria-pressed="true">Сценарий</button>
+      <button data-tab="school" aria-pressed="false">Источники и план</button>
       <button data-tab="history" aria-pressed="false">Журнал</button>
       <button data-tab="diagnostics" aria-pressed="false">Диагностика</button>
     </nav>
     <div id="warning" role="alert" hidden><span id="error"></span> <button id="refresh">Обновить экран</button></div>
     <div id="waiting" role="status">Загружаем состояние…</div>
     <div id="workspace" hidden>
+      <section id="school" hidden>
+        <div class="hero">
+          <div class="inside">
+            <div class="eyebrow">Задано школой · синтетический источник</div>
+            <h1>Доли целого</h1>
+            <p>Одно задание по математике на 40 минут. Учебная неделя начинается 2 сентября 2030 года. Все даты в UTC+03.</p>
+            <div class="controls" id="school-actions"></div>
+            <strong id="sync-result" role="status" tabindex="-1"></strong>
+          </div>
+        </div>
+        <div id="school-details" hidden>
+          <div class="grid">
+            <div class="panel">
+              <h2>План на неделю</h2>
+              <p id="school-due"></p>
+              <div id="days"></div>
+              <p id="budget"></p>
+              <p class="muted">Дополнительная практика по этому навыку не добавлена.</p>
+              <section id="conflict" hidden>
+                <h2>Для родителя · конфликт срока</h2>
+                <p id="shortfall"></p>
+                <ul>
+                  <li>Уточнить у учителя, какую часть выполнить сегодня и как согласовать сдачу остатка.</li>
+                  <li>Попросить продлить срок до 5 сентября. Тогда хватит трёх занятий по 17, 17 и 6 минут.</li>
+                </ul>
+                <strong>Срок и лимит сохранены. Запросы не отправлены.</strong>
+              </section>
+            </div>
+            <aside class="panel">
+              <h2>История задания</h2>
+              <p id="source-info"></p>
+              <ol id="versions"></ol>
+              <p class="muted">Общий просмотр DEMO. У родителя нет отдельного входа.</p>
+            </aside>
+          </div>
+        </div>
+      </section>
       <section id="work">
         <div class="hero">
           <div class="inside">
