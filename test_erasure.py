@@ -111,6 +111,10 @@ class Erasure(unittest.TestCase):
                     self.assertEqual(fresh["view"], self.initial["view"])
                     self.assertEqual(fresh["retention"]["attachments"], 0)
                     self.assertEqual(fresh["retention"]["index"], 0)
+                    exported = self.call(path=self.route + "/export")
+                    self.assertNotIn(self.saved["id"], json.dumps(exported))
+                    self.assertEqual(exported["result"]["facts"], self.initial["view"]["facts"])
+                    self.assertNotEqual(exported["result"]["heading"], self.saved["view"]["heading"])
                 else:
                     self.assertEqual(fresh["id"], replay["id"])
                     self.assertEqual(fresh["view"], replay["view"])

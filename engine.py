@@ -132,6 +132,17 @@ class Store:
                     with db:
                         self.audit(db, trace, "revoke", "ok")
                     return {"revoked": True}
+                if method == "GET" and path == ROUTE + "/export":
+                    with db:
+                        db.execute("BEGIN IMMEDIATE")
+                        row = db.execute("SELECT body,rev,updated FROM record WHERE scope=?",
+                                         (MODULE,)).fetchone()
+                        view = domain.view(json.loads(row["body"]))
+                        fields = ("heading", "summary", "stats", "facts", "evidence")
+                        data = {field: view[field] for field in fields}
+                        self.audit(db, trace, "export", "ok")
+                        return dict(demo=True, module=MODULE, revision=row["rev"],
+                                    updated=row["updated"], result=data)
                 if path != ROUTE:
                     raise Problem(404, "hidden", "Объект недоступен. Проверьте права.")
                 if method == "GET":
