@@ -52,6 +52,14 @@ def exercise(root):
         page.route("**/*", restrict)
         diag = page.locator('[data-tab="diagnostics"]')
         info = page.locator("#retention")
+        def download():
+            with page.expect_download() as pending:
+                page.get_by_role("button", name="Выгрузить мои данные").click()
+            assert pending.value.suggested_filename == meta["module"] + "-result.json"
+            result = json.loads(pending.value.path().read_text())
+            assert set(result) == {"demo", "module", "revision", "updated", "result"}
+            return result["result"]
+
         with service(root):
             page.goto(url)
             expect(page.locator('[data-action="start"]')).to_be_visible()
@@ -62,6 +70,8 @@ def exercise(root):
             expect(page.locator("#heading")).not_to_have_text(heading)
             diag.click()
             expect(info).to_contain_text("вложений — 1")
+            before = download()
+            assert before["heading"] != heading
         make(root, "backup-demo")
         make(root, "erase-demo", "CONFIRM=ERASE-DEMO")
         make(root, "restore-demo")
@@ -76,9 +86,10 @@ def exercise(root):
             expect(info).to_contain_text("Журнал удаления · поколение 1")
             expect(info).to_contain_text("заблокировано")
             expect(info).to_contain_text("Записей индекса — 0 · вложений — 0")
-            info.screenshot(path=str(BASE / "docs" / "A05.png"))
+            after = download()
+            assert after["heading"] == heading and before != after
         assert not errors, errors
-        print(meta["module"], "A05 PASS", browser.version)
+        print(meta["module"], "A05 + export PASS", browser.version)
         browser.close()
 
 

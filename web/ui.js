@@ -2,6 +2,7 @@
 const $ = id => document.getElementById(id);
 let session, resource, current, busy = false, report, lastSync;
 const operations = {
+  export:"Подготовить выгрузку",
   start:"Начало сценария", reset:"Начать заново", denied:"Отказ в доступе или действии",
   ai_offline:"Отключить имитатор", ai_mock:"Включить имитатор", ai_invalid:"Неверный формат",
   ai_unknown:"Неизвестный источник", ai_budget:"Лимит расходов", attempt:"Ответ на задание",
@@ -176,14 +177,21 @@ document.querySelectorAll("[data-tab]").forEach(button => button.onclick = () =>
   tab(button.dataset.tab);
   perform(load);
 });
-$("download").onclick = () => {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(report,null,2)], {type:"application/json"}));
+function saveJSON(data, name) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)], {type:"application/json"}));
   const link = document.createElement("a");
   link.href = url;
-  link.download = report.module + "-demo.json";
+  link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-};
+}
+$("download").onclick = () => saveJSON(report, report.module + "-demo.json");
+$("export").onclick = () => perform(async () => {
+  $("result").textContent = "";
+  const data = await request(resource + "/export");
+  saveJSON(data, data.module + "-result.json");
+  $("result").textContent = "Подготовлен результат, версия " + data.revision + ".";
+});
 $("foreign").onclick = () => perform(async () => {
   $("result").textContent = "";
   try {

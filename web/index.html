@@ -94,8 +94,10 @@
       <section class="panel" id="history" hidden><h1>Журнал действий</h1>
         <p>Последние 25 записей. Содержимое ответов не записывается в журнал.</p><div id="events"></div></section>
       <section class="panel" id="diagnostics" hidden><h1>Диагностика</h1><div id="retention" role="status"></div><dl id="technical"></dl>
-        <div class="controls"><button id="download" class="primary">Выгрузить обезличенный отчёт</button>
+        <div class="controls"><button id="export" class="primary">Выгрузить мои данные</button>
+          <button id="download">Выгрузить обезличенный отчёт</button>
           <button id="foreign">Проверить чужой объект</button><button id="revoke">Отозвать доступ</button></div>
+        <p>«Выгрузить мои данные» сохраняет текущий результат и основания в JSON. Уже загруженные файлы остаются на вашем устройстве после удаления примера.</p>
         <p id="result" role="status"></p>
         <p>Отзыв завершает текущий тестовый сеанс. При загрузке страницы стенд выдаст новый сеанс с той же фиксированной ролью.</p>
       </section>
