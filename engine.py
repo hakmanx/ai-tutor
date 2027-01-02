@@ -37,11 +37,15 @@ class Problem(Exception):
         self.status, self.code = status, code
 
 
+def simulation_result(mode):
+    return dict(mode=mode, label=MODES[mode], attempts=0,
+                adapter="mock-v1", schema=1, tools=[], cost=0, tokens=0)
+
+
 def suggestion(view, mode):
     """Deterministic mock. An allowed template and references, never instructions."""
     allowed = view["evidence"]
-    result = dict(mode=mode, label=MODES[mode], attempts=0,
-                  adapter="mock-v1", schema=1, tools=[], cost=0, tokens=0)
+    result = simulation_result(mode)
     if mode in {"offline", "budget"}:
         return result
     for attempt in (1, 2):
@@ -114,9 +118,14 @@ class Store:
         return sid
 
     def audit(self, db, trace, action, result, actor=None):
+        rule = META["rule"]
+        if action.startswith("school_"):
+            rule = "Т-02 / Т-04 • v1"
+        elif action == "privacy_probe":
+            rule = "Т-01 · Передача заблокирована"
         db.execute("INSERT INTO audit VALUES(NULL,?,?,?,?,?,?,?)",
                    (utc(), actor or META["role"], action, MODULE + "/demo", result,
-                    "Т-02 / Т-04 • v1" if action.startswith("school_") else META["rule"], trace))
+                    rule, trace))
 
     def dispatch(self, method, path, headers, body, trace):
         sid = headers.get("X-Session", "")
@@ -166,12 +175,19 @@ class Store:
         row = db.execute("SELECT * FROM record WHERE scope=?", (MODULE,)).fetchone()
         state = json.loads(row["body"])
         view = domain.view(state)
+        blocked = state.get("privacy_blocked", False)
+        if blocked:
+            ai = simulation_result("offline")
+            ai["label"] = "Локальная практика. Имитатор отключён."
+        else:
+            ai = suggestion(view, row["mode"])
         audit = [dict(x) for x in db.execute(
             "SELECT * FROM audit WHERE object=? ORDER BY seq DESC LIMIT 25", (MODULE + "/demo",))]
         return dict(retention=retention.status(db), id=row["id"], rev=row["rev"], updated=row["updated"],
                     created=row["created"], meta=META, view=view, audit=audit,
                     school=domain.school_view(state),
-                    ai=suggestion(view, row["mode"]), trace_id=audit[0]["trace_id"] if audit else None)
+                    privacy=dict(age="unconfirmed", external_allowed=False, blocked=blocked),
+                    ai=ai, trace_id=audit[0]["trace_id"] if audit else None)
 
     def change(self, db, body, headers, trace):
         if not isinstance(body, dict) or set(body) != {"action"}:
@@ -199,7 +215,13 @@ class Store:
         state, mode = json.loads(row["body"]), row["mode"]
         if action == "reset":
             state, mode = domain.initial(), "mock"
+        elif action == "privacy_probe":
+            # The browser discards the fixture. Never accept identity fields here.
+            state["privacy_blocked"] = True
+            mode = "offline"
         elif action.startswith("ai_") and action[3:] in MODES:
+            if state.get("privacy_blocked") and action != "ai_offline":
+                raise Problem(403, "local_only", "Доступна только локальная практика.")
             mode = action[3:]
         elif action in ("school_import", "school_deadline"):
             try:
