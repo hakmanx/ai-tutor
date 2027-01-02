@@ -20,3 +20,7 @@ retry-demo:
 	@$(PYTHON) run.py retry
 test-a06:
 	@$(PYTHON) -m unittest -v test_outbox
+
+.PHONY: test-school
+test-school:
+	@$(PYTHON) -m unittest -v test_school

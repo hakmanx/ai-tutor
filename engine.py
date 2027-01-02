@@ -116,7 +116,7 @@ class Store:
     def audit(self, db, trace, action, result, actor=None):
         db.execute("INSERT INTO audit VALUES(NULL,?,?,?,?,?,?,?)",
                    (utc(), actor or META["role"], action, MODULE + "/demo", result,
-                    META["rule"], trace))
+                    "Т-02 / Т-04 • v1" if action.startswith("school_") else META["rule"], trace))
 
     def dispatch(self, method, path, headers, body, trace):
         sid = headers.get("X-Session", "")
@@ -164,11 +164,13 @@ class Store:
 
     def snapshot(self, db):
         row = db.execute("SELECT * FROM record WHERE scope=?", (MODULE,)).fetchone()
-        view = domain.view(json.loads(row["body"]))
+        state = json.loads(row["body"])
+        view = domain.view(state)
         audit = [dict(x) for x in db.execute(
             "SELECT * FROM audit WHERE object=? ORDER BY seq DESC LIMIT 25", (MODULE + "/demo",))]
         return dict(retention=retention.status(db), id=row["id"], rev=row["rev"], updated=row["updated"],
                     created=row["created"], meta=META, view=view, audit=audit,
+                    school=domain.school_view(state),
                     ai=suggestion(view, row["mode"]), trace_id=audit[0]["trace_id"] if audit else None)
 
     def change(self, db, body, headers, trace):
@@ -199,6 +201,11 @@ class Store:
             state, mode = domain.initial(), "mock"
         elif action.startswith("ai_") and action[3:] in MODES:
             mode = action[3:]
+        elif action in ("school_import", "school_deadline"):
+            try:
+                domain.sync_school(state, action)
+            except ValueError:
+                raise Problem(422, "step", "Сверьте версию школьного задания.") from None
         else:
             if action not in [item[0] for item in domain.view(state)["actions"]]:
                 raise Problem(422, "step", "Этот шаг сейчас недоступен.")
