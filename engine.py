@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import domain
+import retention
 
 BASE = Path(__file__).resolve().parent
 META = json.loads((BASE / "module.json").read_text(encoding="utf-8"))
@@ -95,6 +96,7 @@ class Store:
             """)
             if not valid_scope(db):
                 raise RuntimeError("Неверная область базы DEMO")
+            retention.prepare(db, file, MODULE, domain.initial())
             now = utc()
             db.execute("INSERT OR IGNORE INTO record VALUES (?,?,1,?,?,?,?)",
                        (MODULE, str(uuid.uuid4()), json.dumps(domain.initial()), "mock", now, now))
@@ -149,7 +151,7 @@ class Store:
         view = domain.view(json.loads(row["body"]))
         audit = [dict(x) for x in db.execute(
             "SELECT * FROM audit WHERE object=? ORDER BY seq DESC LIMIT 25", (MODULE + "/demo",))]
-        return dict(id=row["id"], rev=row["rev"], updated=row["updated"],
+        return dict(retention=retention.status(db), id=row["id"], rev=row["rev"], updated=row["updated"],
                     created=row["created"], meta=META, view=view, audit=audit,
                     ai=suggestion(view, row["mode"]), trace_id=audit[0]["trace_id"] if audit else None)
 
@@ -193,6 +195,7 @@ class Store:
         # Never log submitted answers, untrusted text, session values or prompts.
         opname = "attempt" if action.startswith("answer_") else action
         self.audit(db, trace, opname, "ok")
+        retention.derivatives(db, domain.view(state))
         response = self.snapshot(db)
         db.execute("INSERT INTO ledger VALUES(?,?,?,?)",
                    (actor, key, digest, json.dumps(response, ensure_ascii=False)))
