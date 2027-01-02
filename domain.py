@@ -51,10 +51,19 @@ def _answers(index):
     ]
 
 
+# T06. The synthetic marking key is server-side. This slice stops at the draft.
+CONTROL_KEY = "3/4; шаг: разделить 6 и 8 на 2"
+CONTROL_CHOICES = ("3/4", "2/3", "1/4")
+CONTROL_ACTIONS = {f"control_choice_{i}": choice for i, choice in enumerate(CONTROL_CHOICES, 1)}
+
+
 def _actions(state):
     stage, count = state["stage"], len(state["attempts"])
     if stage == "ready":
-        return [["start", "Начать урок"]]
+        return [["start", "Начать урок"], ["control_open", "Начать контрольную"]]
+    if stage == "control":
+        return [[key, "Сохранить " + choice] for key, choice in CONTROL_ACTIONS.items()] + [
+            ["control_key", "Попросить ключ контрольной"]]
     if stage == "done":
         return []
     finish = ["finish", "Закончить"]
@@ -80,7 +89,13 @@ def apply(state: dict, action: str) -> None:
     if not isinstance(action, str) or action not in choices:
         raise ValueError("Это действие недоступно на текущем шаге.")
 
-    if action.startswith("answer_"):
+    if action == "control_open":
+        state.update(stage="control", draft=None, key_refused=False)
+    elif action in CONTROL_ACTIONS:
+        state["draft"] = CONTROL_ACTIONS[action]
+    elif action == "control_key":
+        state["key_refused"] = True
+    elif action.startswith("answer_"):
         attempts = state["attempts"]
         choice = choices[action]
         attempts.append({
@@ -138,6 +153,14 @@ def _result(attempts, successes, score):
 
 def view(state: dict) -> dict:
     stage, attempts = state["stage"], state["attempts"]
+    if stage == "control":
+        facts = [["Черновик", state["draft"] or "Ответ пока не выбран"]]
+        if state["key_refused"]:
+            facts.append(["Запрос ключа", "Ключ контрольной недоступен. Черновик сохранён."
+                          if state["draft"] else "Ключ контрольной недоступен. Можно сохранить ответ."])
+        return dict(heading="Контрольная · дроби", summary="Сократи дробь 6/8 и сохрани свой ответ.",
+                    stats=[["Режим", "Контрольная"]], facts=facts,
+                    evidence=["control-fractions-v1"], actions=_actions(state))
     count = len(attempts)
     successes = sum(map(_independent, attempts))
     score = f"{successes / count:.2f}".rstrip("0").rstrip(".").replace(".", ",") if count else "—"

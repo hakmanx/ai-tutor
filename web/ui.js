@@ -2,6 +2,7 @@
 const $ = id => document.getElementById(id);
 let session, resource, current, busy = false, report, lastSync;
 const operations = {
+  control_open:"Начало контрольной", control_key:"Запрос ключа", control_draft:"Сохранение черновика",
   school_import:"Импорт задания", school_deadline:"Получен новый срок",
   privacy_probe:"Проверка защиты данных",
   export:"Подготовить выгрузку",
@@ -112,8 +113,12 @@ function draw(data) {
   lessonDrawing(view);
   drawSchool(data.school);
   const blocked = data.privacy?.blocked === true;
-  $("privacy-probe").hidden = blocked;
-  $("simulation-options").hidden = blocked;
+  const control = view.evidence.includes("control-fractions-v1");
+  $("privacy-probe").hidden = blocked || control;
+  $("simulation-options").hidden = blocked || control;
+  const schoolTab = document.querySelector('[data-tab="school"]');
+  schoolTab.hidden = control;
+  if (control && !$("school").hidden) tab("work");
   $("privacy-result").textContent = blocked ?
     "Передача заблокирована. Браузер отбросил пример ФИО и фото. Урок можно продолжить." : "";
   $("ai").value = ai.mode;
