@@ -3,6 +3,7 @@ const $ = id => document.getElementById(id);
 let session, resource, current, busy = false, report, lastSync;
 const operations = {
   school_import:"Импорт задания", school_deadline:"Получен новый срок",
+  privacy_probe:"Проверка защиты данных",
   export:"Подготовить выгрузку",
   start:"Начало сценария", reset:"Начать заново", denied:"Отказ в доступе или действии",
   ai_offline:"Отключить имитатор", ai_mock:"Включить имитатор", ai_invalid:"Неверный формат",
@@ -110,6 +111,11 @@ function draw(data) {
   })) $(id).textContent = value;
   lessonDrawing(view);
   drawSchool(data.school);
+  const blocked = data.privacy?.blocked === true;
+  $("privacy-probe").hidden = blocked;
+  $("simulation-options").hidden = blocked;
+  $("privacy-result").textContent = blocked ?
+    "Передача заблокирована. Браузер отбросил пример ФИО и фото. Урок можно продолжить." : "";
   $("ai").value = ai.mode;
   $("status").classList.toggle("fault", ai.mode !== "mock");
   pairs("stats", view.stats, "span", "strong");
@@ -120,7 +126,7 @@ function draw(data) {
     button.dataset.action = action;
     if (action.startsWith("answer_")) button.className = "answer";
     else if (!index) button.className = "primary";
-    button.onclick = () => change(action);
+    button.onclick = () => submitLesson({action});
     return button;
   }));
   $("events").replaceChildren(...audit.map(row => {
@@ -206,12 +212,28 @@ async function load() {
   draw(await request(resource));
   $("health").textContent = "Локальная обработка";
 }
+function submitLesson(input) {
+  // Only a lesson button code may leave the browser. Drop all other fields together.
+  if (Object.keys(input).some(key => key !== "action")) {
+    change("privacy_probe");
+    return;
+  }
+  change(input.action);
+}
+$("privacy-probe").onclick = () => {
+  const image = document.createElement("canvas");
+  image.width = image.height = 8;
+  image.getContext("2d").fillRect(1, 1, 4, 4);
+  submitLesson({action:"start", full_name:"DEMO_NAME_A DEMO_NAME_B DEMO_NAME_C",
+                photo:image.toDataURL("image/png")});
+};
 function change(action) {
   perform(async () => {
     const data = await request(resource, {action},
       {"If-Match":'"'+current.rev+'"', "Idempotency-Key":crypto.randomUUID()});
     draw(data);
-    if (action.startsWith("school_")) $("sync-result").focus({preventScroll:true});
+    if (action === "privacy_probe") $("privacy-result").scrollIntoView({block:"nearest"});
+    else if (action.startsWith("school_")) $("sync-result").focus({preventScroll:true});
     else if (!action.startsWith("ai_")) $("heading").focus({preventScroll:false});
   });
 }
