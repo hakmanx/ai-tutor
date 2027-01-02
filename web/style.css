@@ -108,3 +108,8 @@ select{display:block;margin:6px 0 12px;width:100%}
   #days{grid-template-columns:repeat(4,1fr)}
   #days strong{font-size:.87rem}
 }
+
+#privacy{background:var(--tint);border-radius:12px;padding:14px;margin-bottom:16px;font-size:.9rem}
+#privacy p:not(:empty),#privacy button{margin-top:9px}
+#privacy button{width:100%;font-size:.88rem}
+#privacy-result{font-weight:650;color:var(--accent)}

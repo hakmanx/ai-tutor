@@ -113,6 +113,13 @@
           <aside>
             <div class="panel">
               <h2>Режим работы</h2>
+              <section id="privacy">
+                <strong>Возрастной режим не подтверждён</strong>
+                <p>Задания и проверка ответов доступны локально. Свободный чат и передача личных данных заблокированы.</p>
+                <button id="privacy-probe">Проверить на примере ФИО и фото</button>
+                <p id="privacy-result" role="status"></p>
+              </section>
+              <div id="simulation-options">
               <label for="ai">Имитатор OpenAI</label>
               <select id="ai">
                 <option value="mock">Обычный режим</option>
@@ -121,6 +128,7 @@
                 <option value="invalid">Неверный JSON</option>
                 <option value="unknown">Вымышленный ID</option>
               </select>
+              </div>
               <p id="status" role="status"></p><p id="note"></p>
               <div class="divider"></div>
               <div id="health">Локальная обработка</div><p class="muted">Только синтетические данные. Внешних вызовов нет.</p>

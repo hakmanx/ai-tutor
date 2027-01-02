@@ -1,4 +1,5 @@
 """T02/T07 on an isolated make demo instance, no external page requests."""
+from contextlib import contextmanager
 import json
 import shutil
 import socket
@@ -9,7 +10,8 @@ from playwright.sync_api import expect, sync_playwright
 from browser_erasure import BASE, service
 
 
-def exercise(root, screenshot=None):
+@contextmanager
+def local_browser(root):
     for name in ("run.py", "engine.py", "retention.py", "outbox.py", "domain.py", "Makefile"):
         shutil.copyfile(BASE / name, root / name)
     shutil.copytree(BASE / "web", root / "web")
@@ -39,6 +41,14 @@ def exercise(root, screenshot=None):
             expect(page.locator("#waiting")).to_be_hidden()
             expect(page.locator("#warning")).to_be_hidden()
 
+        yield url, page, click
+        assert not errors, errors
+        print("Chromium", browser.version)
+        browser.close()
+
+
+def exercise(root, screenshot=None):
+    with local_browser(root) as (url, page, click):
         def conflict():
             expect(page.locator("#versions li")).to_have_count(2)
             expect(page.locator("#conflict li")).to_have_count(2)
@@ -72,9 +82,7 @@ def exercise(root, screenshot=None):
             click("Повторить импорт")
             conflict()
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-            assert not errors, errors
-            print("T02 T07 PASS", browser.version, "1180 / 360")
-        browser.close()
+    print("T02 T07 PASS 1180 / 360")
 
 
 if __name__ == "__main__":
