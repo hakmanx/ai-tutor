@@ -1,8 +1,8 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "G1.01 · Локальные сценарии DEMO",
-    "version": "0.1.0-demo.1",
+    "title": "G1.02 · Локальные сценарии DEMO",
+    "version": "0.1.0-demo.2",
     "description": "Только синтетические данные. У каждого экземпляра один модуль, одна назначенная роль и один общий синтетический объект. Используйте адрес из поля resource при получении сеанса. Другие маршруты скрыты. Предметные методы §7.2 ещё не реализованы. Открывайте через точный адрес стенда. Для запросов с Origin требуется тот же источник. Sec-Fetch-Site, если есть, допускает same-origin или none. Ответы не кэшируются. Только application/json в UTF-8. Один Content-Length, от 1 до 1024 байт, без Transfer-Encoding."
   },
   "servers": [
@@ -32,7 +32,7 @@
                 },
                 "example": {
                   "module": "review",
-                  "build": "0.1.0-demo.1"
+                  "build": "0.1.0-demo.2"
                 }
               }
             }
@@ -365,7 +365,8 @@
           "view",
           "audit",
           "ai",
-          "trace_id"
+          "trace_id",
+          "retention"
         ],
         "properties": {
           "id": {
@@ -408,6 +409,33 @@
             ],
             "format": "uuid",
             "description": "Идентификатор последней записи аудита в этом снимке либо null, если записи отсутствуют."
+          },
+          "retention": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "generation",
+              "filtered",
+              "index",
+              "attachments"
+            ],
+            "properties": {
+              "generation": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "filtered": {
+                "type": "boolean"
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "attachments": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
           }
         }
       },
@@ -815,7 +843,7 @@
                 "color": "#155f8d",
                 "pale": "#dcefff",
                 "intro": "Проследите путь от исходной таблицы до вывода и проверьте размерность результата.",
-                "build": "0.1.0-demo.1"
+                "build": "0.1.0-demo.2"
               },
               "view": {
                 "heading": "Энергия за четыре часа",
@@ -876,7 +904,13 @@
                   "r1-main"
                 ]
               },
-              "trace_id": null
+              "trace_id": null,
+              "retention": {
+                "generation": 0,
+                "filtered": false,
+                "index": 0,
+                "attachments": 0
+              }
             }
           }
         }

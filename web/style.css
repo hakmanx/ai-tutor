@@ -84,3 +84,5 @@ select{display:block;margin:6px 0 12px;width:100%}
 #strip:not([hidden]){display:flex;width:min(410px,100%);height:44px;margin:17px 0 4px;gap:4px}
 #strip span{background:#fff;flex:1;border:2px solid var(--accent);border-radius:5px}
 #strip .shaded{background:var(--accent)}
+
+#retention{background:var(--tint);padding:17px;border-radius:12px;margin-top:18px}

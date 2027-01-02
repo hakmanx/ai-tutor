@@ -90,6 +90,14 @@ function draw(data) {
     adapter:ai.adapter, mode:ai.mode, mockAttempts:ai.attempts, apiCost:0,
     service:"local", queue:queue ? queue[1] : null, checkedAt:lastSync
   };
+  const r = data.retention;
+  $("retention").replaceChildren(
+    node("strong", "Журнал удаления · поколение " + r.generation),
+    node("p", r.filtered ? "Восстановление удалённых данных заблокировано." :
+      "При восстановлении проверяется журнал этой установки."),
+    node("p", "Записей индекса — " + r.index + " · вложений — " + r.attachments),
+    node("p", "Резервные файлы остаются на диске до ручной очистки. Внешних копий стенд не создаёт.")
+  );
   pairs("technical", [
     ["Сборка",meta.build],["Обмен с локальной службой",date(lastSync)],
     ["База и API","Соединение установлено. Версия состояния " + data.rev],
