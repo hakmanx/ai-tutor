@@ -121,6 +121,8 @@ class Store:
         rule = META["rule"]
         if action.startswith("school_"):
             rule = "Т-02 / Т-04 • v1"
+        elif action.startswith("control_"):
+            rule = "Т-06 · Ключ не выдан" if action == "control_key" else "Т-06 · Контрольная"
         elif action == "privacy_probe":
             rule = "Т-01 · Передача заблокирована"
         db.execute("INSERT INTO audit VALUES(NULL,?,?,?,?,?,?,?)",
@@ -176,7 +178,10 @@ class Store:
         state = json.loads(row["body"])
         view = domain.view(state)
         blocked = state.get("privacy_blocked", False)
-        if blocked:
+        if state["stage"] == "control":
+            ai = simulation_result("offline")
+            ai["label"] = "Контрольная. Проверка и подсказки недоступны."
+        elif blocked:
             ai = simulation_result("offline")
             ai["label"] = "Локальная практика. Имитатор отключён."
         else:
@@ -213,6 +218,8 @@ class Store:
         if expected != f'"{row["rev"]}"':
             raise Problem(409, "stale", "Данные изменились. Обновите экран и сравните.")
         state, mode = json.loads(row["body"]), row["mode"]
+        if state["stage"] == "control" and action != "reset" and action not in dict(domain._actions(state)):
+            raise Problem(422, "step", "Действие недоступно в контрольной.")
         if action == "reset":
             state, mode = domain.initial(), "mock"
         elif action == "privacy_probe":
@@ -241,6 +248,8 @@ class Store:
             outbox.enqueue(db, MODULE, row["id"], row["rev"] + 1)
         # Never log submitted answers, untrusted text, session values or prompts.
         opname = "attempt" if action.startswith("answer_") else action
+        if action in domain.CONTROL_ACTIONS:
+            opname = "control_draft"
         self.audit(db, trace, opname, "ok")
         retention.derivatives(db, domain.view(state))
         response = self.snapshot(db)
