@@ -1,6 +1,9 @@
 """Локальная учебная практика. На вход идут только действия из текущего экрана."""
 
+import hashlib
+import json
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from fractions import Fraction
 
 
@@ -192,3 +195,66 @@ def view(state: dict) -> dict:
         "actions": _actions(state),
         "evidence": evidence,
     }
+
+
+# Т-02 / Т-04. One fixed local source. Dates never depend on the computer clock.
+SLOT = datetime.fromisoformat("2030-09-02T17:00:00+03:00")
+LIMIT = 20
+RESERVE = 15
+DUE = {1: "2030-09-05T08:00:00+03:00", 2: "2030-09-03T08:00:00+03:00"}
+
+
+def school_source(version):
+    return dict(source="demo-school", external_id="fractions-01", version=version,
+                subject="Математика", topic="Доли целого", skill="fractions-v1",
+                rights="Локальная демонстрация", minutes=40, due=DUE[version])
+
+
+def week_plan(minutes, deadline):
+    """Fill at most seven slots. Reserve time and never schedule after the deadline."""
+    available = LIMIT * (100 - RESERVE) // 100
+    remaining = minutes
+    days = []
+    for index in range(7):
+        start = SLOT + timedelta(days=index)
+        before_due = max(0, (deadline - start) // timedelta(minutes=1))
+        booked = min(available, before_due, remaining)
+        days.append(dict(start=start.isoformat(), minutes=booked))
+        remaining -= booked
+    return dict(limit=LIMIT, reserve=RESERVE, days=days, unplanned=remaining)
+
+
+def sync_school(state, action):
+    previous = state.get("assignment")
+    version = previous["version"] if previous else 1
+    if action == "school_deadline":
+        if not previous or version != 1:
+            raise ValueError("Нет следующей версии")
+        version = 2
+    elif action != "school_import":
+        raise ValueError("Неизвестное действие")
+    item = school_source(version)
+    raw = json.dumps(item, sort_keys=True, ensure_ascii=False).encode()
+    checksum = hashlib.sha256(raw).hexdigest()
+    history = previous["history"] if previous else []
+    if previous:
+        if any(item[k] != previous[k] for k in ("source", "external_id")):
+            raise ValueError("Чужое задание")
+        if item["version"] == previous["version"] and checksum == history[-1]["checksum"]:
+            state["sync"] = "duplicate"
+            return
+        if item["version"] <= previous["version"]:
+            raise ValueError("Устаревшая или противоречивая версия")
+    plan = week_plan(item["minutes"], datetime.fromisoformat(item["due"]))
+    revision = dict(version=item["version"], due=item["due"], checksum=checksum,
+                    reason="Новый срок от источника" if previous else "Первый импорт", plan=plan)
+    state["assignment"] = dict(item, history=[*history, revision])
+    state["sync"] = "updated" if previous else "created"
+
+
+def school_view(state):
+    assignment = state.get("assignment")
+    actions = [["school_import", "Повторить импорт" if assignment else "Импортировать задание"]]
+    if assignment and assignment["version"] == 1:
+        actions.append(["school_deadline", "Получить новый срок из источника"])
+    return dict(assignment=assignment, sync=state.get("sync", "empty"), actions=actions)
