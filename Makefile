@@ -14,3 +14,9 @@ restore-demo:
 .PHONY: erase-demo
 erase-demo:
 	@$(PYTHON) run.py erase
+
+.PHONY: retry-demo test-a06
+retry-demo:
+	@$(PYTHON) run.py retry
+test-a06:
+	@$(PYTHON) -m unittest -v test_outbox

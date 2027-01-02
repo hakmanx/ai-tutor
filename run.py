@@ -17,6 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import retention
+import outbox
 import domain
 from engine import BASE, META, MODULE, Problem, Store, valid_scope
 
@@ -106,16 +107,29 @@ class Handler(BaseHTTPRequestHandler):
                 raise Problem(400, "json", "Проверьте JSON.") from None
         with self.server.guard:
             result = self.server.store.dispatch(self.command, self.path, self.headers, body, trace)
+        if self.command == "POST":
+            self.server.worker.wake.set()
         self.send(200, result)
 
 
-def build_server(file, port=0):
+class DemoServer(ThreadingHTTPServer):
+    def server_close(self):
+        super().server_close()
+        if hasattr(self, "worker") and self.worker.is_alive():
+            self.worker.stop()
+
+
+def build_server(file, port=0, mode="normal"):
+    if mode not in outbox.MODES:
+        raise ValueError("Неизвестный режим доставки")
     store = Store(file)
-    server = ThreadingHTTPServer((HOST, port), Handler)
+    server = DemoServer((HOST, port), Handler)
     server.daemon_threads = False
     server.store = store
     server.guard = threading.Lock()
     server.stop_key = secrets.token_hex(32)
+    server.worker = outbox.Worker(file, MODULE, mode)
+    server.worker.start()
     return server
 
 
@@ -148,8 +162,11 @@ def main(action):
     control = ROOT / "control"
     port = META["port"]
     url = f"http://{HOST}:{port}/"
+    mode = os.environ.get("DELIVERY", "normal")
+    if action in {"start", "serve"} and mode not in outbox.MODES:
+        raise SystemExit("DELIVERY=normal|paused|lost|reject")
     if action == "serve":
-        with exclusive(), build_server(FILE, port) as server:
+        with exclusive(), build_server(FILE, port, mode) as server:
             control.write_text(server.stop_key)
             try:
                 server.serve_forever(poll_interval=0.1)
@@ -161,7 +178,7 @@ def main(action):
             control.unlink(missing_ok=True)
         with (ROOT / "process.log").open("wb") as log:
             proc = subprocess.Popen([sys.executable, str(BASE / "run.py"), "serve"],
-                                    cwd=BASE, env={"PATH": os.defpath, "PYTHONUTF8": "1"},
+                                    cwd=BASE, env={"PATH": os.defpath, "PYTHONUTF8": "1", "DELIVERY": mode},
                                     stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                                     start_new_session=True)
         for _ in range(100):
@@ -191,6 +208,20 @@ def main(action):
             except SystemExit:
                 time.sleep(.05)
         raise SystemExit("Остановка не подтверждена.")
+    if action == "retry":
+        with exclusive():
+            if not FILE.is_file() or FILE.is_symlink():
+                raise SystemExit("Нет базы DEMO.")
+            with closing(sqlite3.connect(FILE)) as db:
+                _, saved, current = retention.generation(db, FILE, MODULE)
+                if saved != current or not valid_scope(db):
+                    raise SystemExit("Несовместимая очередь.")
+                try:
+                    outbox.retry(db, MODULE, os.environ.get("EVENT", ""))
+                except ValueError as error:
+                    raise SystemExit(str(error)) from None
+                print("Отказ возвращён в очередь. Запустите make demo.")
+        return
     if action == "erase":
         if os.environ.get("CONFIRM") != "ERASE-DEMO":
             raise SystemExit("Для удаления примера укажите CONFIRM=ERASE-DEMO.")
@@ -224,6 +255,9 @@ def main(action):
                 previous = ROOT / f"previous-{time.time_ns()}.sqlite"
                 copy_database(FILE, previous)
                 print("Предыдущая БД сохранена в", previous.name)
+            with closing(sqlite3.connect(tmp)) as staged, staged:
+                outbox.install(staged)
+                outbox.recover(staged, restored=True)
             os.replace(tmp, FILE)
             print("Копия DEMO восстановлена.")
 
