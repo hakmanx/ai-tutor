@@ -26,7 +26,7 @@ def service(root):
 
 
 def exercise(root):
-    for path in ("module.json", "run.py", "engine.py", "retention.py", "domain.py", "Makefile"):
+    for path in ("module.json", "run.py", "engine.py", "retention.py", "outbox.py", "domain.py", "Makefile"):
         shutil.copyfile(BASE / path, root / path)
     shutil.copytree(BASE / "web", root / "web")
     with socket.socket() as probe:

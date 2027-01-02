@@ -1,0 +1,13 @@
+G1.04 · ai-tutor · локальный прогон на временных базах
+make test-demo · 37/37 OK, в том числе A06 из test_outbox.py
+test_confirmed_failure_can_be_requeued_only_once OK
+test_crash_after_commit_before_send_then_retry OK
+test_inflight_crash_is_uncertain OK
+test_lost_ack_never_blindly_retried OK
+test_normal_and_repeat_without_ai OK
+test_restored_pending_copy_does_not_resend OK
+test_rollback_has_no_event OK
+
+python3 browser_outbox.py · Chromium
+tutor A06 PASS 156.0.8078.79
+Проверены обычное принятие, пауза и запуск, восстановление копии до принятия, потеря ответа, отказ и ручной повтор. Внешних отправок нет.

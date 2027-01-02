@@ -25,7 +25,7 @@ class Erasure(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        for name in ("Makefile", "run.py", "engine.py", "retention.py", "domain.py"):
+        for name in ("Makefile", "run.py", "engine.py", "retention.py", "outbox.py", "domain.py"):
             shutil.copyfile(BASE / name, self.root / name)
         shutil.copytree(BASE / "web", self.root / "web")
         with socket.socket() as probe:
@@ -89,6 +89,12 @@ class Erasure(unittest.TestCase):
                 row = db.execute(f"SELECT 1 FROM {table} WHERE record_id=?",
                                  (self.saved["id"],)).fetchone()
                 self.assertEqual(row is not None, present, table)
+            if not present:
+                self.assertIsNone(db.execute("SELECT 1 FROM outbox WHERE record_id=?",
+                                             (self.saved["id"],)).fetchone())
+                for table in ("attempts", "mock_receipts"):
+                    self.assertIsNone(db.execute(f"SELECT 1 FROM {table} WHERE event_id NOT IN "
+                                                 "(SELECT id FROM outbox)").fetchone())
             owners = [json.loads(row[0])["id"] for row in db.execute("SELECT response FROM ledger")]
             self.assertEqual(self.saved["id"] in owners, present, "ledger")
             self.assertEqual(db.execute("SELECT count(*) FROM record WHERE id=?",

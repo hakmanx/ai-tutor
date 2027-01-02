@@ -12,6 +12,7 @@ from pathlib import Path
 
 import domain
 import retention
+import outbox
 
 BASE = Path(__file__).resolve().parent
 META = json.loads((BASE / "module.json").read_text(encoding="utf-8"))
@@ -75,7 +76,7 @@ def valid_scope(db):
         return False
     if db.execute("SELECT 1 FROM ledger WHERE actor IS NOT ?", (ACTOR,)).fetchone():
         return False
-    return True
+    return outbox.valid(db, MODULE)
 
 
 class Store:
@@ -94,9 +95,11 @@ class Store:
                     seq INTEGER PRIMARY KEY, at TEXT, actor TEXT, action TEXT,
                     object TEXT, outcome TEXT, rule TEXT, trace_id TEXT);
             """)
+            outbox.install(db)
             if not valid_scope(db):
                 raise RuntimeError("Неверная область базы DEMO")
             retention.prepare(db, file, MODULE, domain.initial())
+            outbox.recover(db)
             now = utc()
             db.execute("INSERT OR IGNORE INTO record VALUES (?,?,1,?,?,?,?)",
                        (MODULE, str(uuid.uuid4()), json.dumps(domain.initial()), "mock", now, now))
@@ -143,6 +146,8 @@ class Store:
                         self.audit(db, trace, "export", "ok")
                         return dict(demo=True, module=MODULE, revision=row["rev"],
                                     updated=row["updated"], result=data)
+                if method == "GET" and path == ROUTE + "/outbox":
+                    return outbox.summary(db, MODULE)
                 if path != ROUTE:
                     raise Problem(404, "hidden", "Объект недоступен. Проверьте права.")
                 if method == "GET":
@@ -203,6 +208,8 @@ class Store:
                 raise Problem(422, "step", "Проверьте последовательность действий.") from None
         db.execute("UPDATE record SET body=?, rev=rev+1, mode=?, updated=? WHERE scope=?",
                    (json.dumps(state, allow_nan=False), mode, utc(), MODULE))
+        if action == "start":
+            outbox.enqueue(db, MODULE, row["id"], row["rev"] + 1)
         # Never log submitted answers, untrusted text, session values or prompts.
         opname = "attempt" if action.startswith("answer_") else action
         self.audit(db, trace, opname, "ok")

@@ -1,5 +1,6 @@
 """A05. One synthetic resource per installation, with a separate deletion history."""
 import json
+import outbox
 import sqlite3
 import uuid
 from contextlib import closing
@@ -55,6 +56,7 @@ def generation(db, file, scope, initialize=False):
 def scrub(db, current, initial, filtered):
     """Caller holds the exclusive process lock and a SQLite transaction."""
     db.execute("PRAGMA secure_delete=ON")
+    outbox.purge(db)
     for table in ("attachments", "evidence_index", "ledger", "audit", "record"):
         db.execute(f"DELETE FROM {table}")
     now = datetime.now(timezone.utc).isoformat()
