@@ -155,6 +155,33 @@ class HTTP(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 copy_database(mixed, self.file.with_name("rejected.sqlite"))
 
+    def test_export_allowlist_and_fresh_read(self):
+        self.step("ai_offline")
+        current = self.step("start")
+        result = self.call(ROUTE + "/export")
+        self.assertEqual(set(result), {"demo", "module", "revision", "updated", "result"})
+        self.assertTrue(result["demo"])
+        self.assertEqual(result["module"], MODULE)
+        self.assertEqual(result["revision"], current["rev"])
+        self.assertEqual(set(result["result"]), {"heading", "summary", "stats", "facts", "evidence"})
+        for field, value in result["result"].items():
+            self.assertEqual(value, current["view"][field])
+        self.assertNotIn(self.sid, json.dumps(result))
+        self.assertNotIn(current["id"], json.dumps(result))
+        self.assertEqual(self.call()["audit"][0]["action"], "export")
+        self.assertEqual(self.call()["rev"], current["rev"])
+        next_view = self.step("reset")
+        self.assertEqual(self.call(ROUTE + "/export")["revision"], next_view["rev"])
+
+    def test_export_checks_every_session_and_scope(self):
+        self.call(ROUTE + "/export", status=401, **{"X-Session": ""})
+        self.call(ROUTE + "/export?role=owner", status=404)
+        self.call(ROUTE.replace("/demo", "/other/export"), status=404)
+        for peer in {"tutor", "review", "server", "home"} - {MODULE}:
+            self.call(f"/api/v1/{peer}/demo/export", status=404)
+        self.call("/api/v1/revoke", {})
+        self.call(ROUTE + "/export", status=401)
+
     def test_contract(self):
         schema = self.call("/openapi.json")
         self.assertIn("/api/v1/{module}/demo", schema["paths"])
